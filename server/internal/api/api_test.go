@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/alejandro-bustamante/sancho/server/internal/api"
@@ -61,6 +62,8 @@ func (f *fakeRip) GetDownloadErrorCode(string) string          { return "not_ava
 func (f *fakeRip) GetDeezerTrackSample(string) (string, error) { return "", errors.New("x") }
 
 type harness struct {
+	broken  *atomic.Bool // makes the fake Qobuz refuse every key
+	queue   *service.Queue
 	router  *gin.Engine
 	conn    *sql.DB
 	queries *db.Queries
@@ -73,10 +76,24 @@ type harness struct {
 
 func newHarness(t *testing.T, apiKeyValue string, web bool) *harness {
 	t.Helper()
+	return newHarnessOpt(t, apiKeyValue, web, false)
+}
+
+// noRip stands for rip in tests that never run the worker.
+type noRip struct{}
+
+func (noRip) Run(ctx context.Context, args ...string) (service.RipResult, error) {
+	return service.RipResult{}, errors.New("rip must not run in this test")
+}
+
+// newHarnessOpt builds the server over a real database. With real set, the
+// legacy routes use the real service and queue instead of the fake rip.
+func newHarnessOpt(t *testing.T, apiKeyValue string, web bool, real bool) *harness {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
 
-	conn, err := sql.Open("sqlite3", filepath.Join(dir, "database.sancho"))
+	conn, err := sql.Open("sqlite3", filepath.Join(dir, "database.sancho")+"?_synchronous=OFF") // no fsync: faster tests
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +112,12 @@ func newHarness(t *testing.T, apiKeyValue string, web bool) *harness {
 	queries := db.New(conn)
 
 	// Fake Qobuz: the old token and the new one are accepted, "bad" is not.
+	var broken atomic.Bool
 	qobuz := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if broken.Load() {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		switch r.URL.Query().Get("user_auth_token") {
 		case oldToken, newToken:
 			w.Write([]byte(`{"user":{"credential":{"label":"Studio","parameters":{"hires_streaming":true}}}}`))
@@ -120,6 +142,13 @@ func newHarness(t *testing.T, apiKeyValue string, web bool) *harness {
 	fm := service.NewFileManager(conn, queries)
 	idx := service.NewIndexer(queries, fm)
 	rip := &fakeRip{}
+	streamrip := service.NewStreamrip(idx, fm, queries, cfg, rc, store, accounts, red)
+	streamrip.SetRunner(noRip{})
+	queue := service.NewQueue(queries, streamrip, idx, fm, accounts, store, red)
+	var legacy controller.Streamrip = rip
+	if real {
+		legacy = streamrip
+	}
 	front := filepath.Join(dir, "web")
 	os.MkdirAll(front, 0o755)
 	os.WriteFile(filepath.Join(front, "index.html"), []byte("<html>INDEX</html>"), 0o644)
@@ -130,16 +159,16 @@ func newHarness(t *testing.T, apiKeyValue string, web bool) *harness {
 	router := gin.New()
 	api.RegisterRoutes(router, api.Options{APIKey: apiKeyValue, WebEnabled: web, LibraryPath: lib, FrontendPath: front}, api.Handlers{
 		Proxy:   controller.NewProxyCORSHandler(),
-		Music:   controller.NewMusicHandler(rip, idx, fm),
+		Music:   controller.NewMusicHandler(legacy, idx, fm),
 		Library: controller.NewLibraryHandler(queries, idx, fm, service.NewThumbnailService(queries)),
 		User:    controller.NewUserHandler(queries),
-		V1:      controller.NewV1Handler(rip, accounts, cfg.Source, apiKeyValue != "", "test"),
+		V1:      controller.NewV1Handler(legacy, accounts, queue, cfg.Source, apiKeyValue != "", "test"),
 	})
 
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	return &harness{router: router, conn: conn, queries: queries, rip: rip, qobuz: qobuz, dir: dir, front: front, logs: &logs}
+	return &harness{broken: &broken, queue: queue, router: router, conn: conn, queries: queries, rip: rip, qobuz: qobuz, dir: dir, front: front, logs: &logs}
 }
 
 func (h *harness) do(method, path, body string, headers ...string) *httptest.ResponseRecorder {
@@ -263,7 +292,8 @@ func TestOpenAPIServed(t *testing.T) {
 		t.Fatalf("%d", w.Code)
 	}
 	for _, p := range []string{"/api/v1/health", "/api/v1/accounts:", "/api/v1/accounts/{source}:", "/api/v1/accounts/{source}/refresh:",
-		"/api/v1/accounts/{source}/credentials:", "/api/v1/search:", "/api/search:", "/api/downloads:", "/api/tracks:"} {
+		"/api/v1/accounts/{source}/credentials:", "/api/v1/search:", "/api/v1/downloads:", "/api/v1/downloads/{id}:", "/api/v1/downloads/{id}/retry:", "/api/v1/queue:",
+		"/api/v1/library/check:", "/api/v1/users/{user}/tracks:", "/api/search:", "/api/downloads:", "/api/tracks:"} {
 		if !strings.Contains(body, p) {
 			t.Errorf("openapi.yaml lacks %s", p)
 		}

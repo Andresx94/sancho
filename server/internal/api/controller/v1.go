@@ -10,6 +10,7 @@ import (
 
 	"github.com/alejandro-bustamante/sancho/server/internal/apierr"
 	"github.com/alejandro-bustamante/sancho/server/internal/config"
+	"github.com/alejandro-bustamante/sancho/server/internal/model"
 	"github.com/alejandro-bustamante/sancho/server/internal/service"
 	"github.com/gin-gonic/gin"
 )
@@ -27,13 +28,14 @@ const (
 type V1Handler struct {
 	streamrip     Streamrip
 	accounts      Accounts
+	downloads     Downloads
 	defaultSource string
 	apiKeySet     bool
 	version       string
 }
 
-func NewV1Handler(s Streamrip, a Accounts, defaultSource string, apiKeySet bool, version string) *V1Handler {
-	return &V1Handler{streamrip: s, accounts: a, defaultSource: defaultSource, apiKeySet: apiKeySet, version: version}
+func NewV1Handler(s Streamrip, a Accounts, d Downloads, defaultSource string, apiKeySet bool, version string) *V1Handler {
+	return &V1Handler{streamrip: s, accounts: a, downloads: d, defaultSource: defaultSource, apiKeySet: apiKeySet, version: version}
 }
 
 func fail(c *gin.Context, err error) {
@@ -77,7 +79,11 @@ func (h *V1Handler) ListAccounts(c *gin.Context) {
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"accounts": h.accounts.List(c.Request.Context(), refresh)})
+	list := h.accounts.List(c.Request.Context(), refresh)
+	for _, acc := range list {
+		h.resumeIfOK(acc, refresh)
+	}
+	c.JSON(http.StatusOK, gin.H{"accounts": list})
 }
 
 func (h *V1Handler) GetAccount(c *gin.Context) {
@@ -89,7 +95,16 @@ func (h *V1Handler) GetAccount(c *gin.Context) {
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, h.accounts.Get(c.Request.Context(), source, refresh))
+	acc := h.accounts.Get(c.Request.Context(), source, refresh)
+	h.resumeIfOK(acc, refresh)
+	c.JSON(http.StatusOK, acc)
+}
+
+// resumeIfOK wakes a paused queue when a fresh check shows the account works.
+func (h *V1Handler) resumeIfOK(acc model.Account, fresh bool) {
+	if fresh && acc.CanDownload {
+		h.downloads.Resume(acc.Source)
+	}
 }
 
 func (h *V1Handler) RefreshAccount(c *gin.Context) {
@@ -97,7 +112,9 @@ func (h *V1Handler) RefreshAccount(c *gin.Context) {
 	if !ok {
 		return
 	}
-	c.JSON(http.StatusOK, h.accounts.Get(c.Request.Context(), source, true))
+	acc := h.accounts.Get(c.Request.Context(), source, true)
+	h.resumeIfOK(acc, true)
+	c.JSON(http.StatusOK, acc)
 }
 
 // requireKey rejects credential changes when the API is not protected by a key.

@@ -47,6 +47,14 @@ type V1Handler interface {
 	PutCredentials(c *gin.Context)
 	DeleteCredentials(c *gin.Context)
 	Search(c *gin.Context)
+	PostDownloads(c *gin.Context)
+	ListDownloads(c *gin.Context)
+	GetDownload(c *gin.Context)
+	RetryDownload(c *gin.Context)
+	CancelDownload(c *gin.Context)
+	GetQueue(c *gin.Context)
+	CheckLibrary(c *gin.Context)
+	UserTracks(c *gin.Context)
 }
 
 // Handlers groups every handler the router needs.
@@ -114,6 +122,14 @@ func RegisterRoutes(router *gin.Engine, o Options, h Handlers) {
 		v1.PUT("/accounts/:source/credentials", h.V1.PutCredentials)
 		v1.DELETE("/accounts/:source/credentials", h.V1.DeleteCredentials)
 		v1.GET("/search", h.V1.Search)
+		v1.POST("/downloads", h.V1.PostDownloads)
+		v1.GET("/downloads", h.V1.ListDownloads)
+		v1.GET("/downloads/:id", h.V1.GetDownload)
+		v1.POST("/downloads/:id/retry", h.V1.RetryDownload)
+		v1.DELETE("/downloads/:id", h.V1.CancelDownload)
+		v1.GET("/queue", h.V1.GetQueue)
+		v1.POST("/library/check", h.V1.CheckLibrary)
+		v1.GET("/users/:user/tracks", h.V1.UserTracks)
 	}
 
 	registerFallback(router, o)

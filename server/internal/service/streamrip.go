@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
-	"strconv"
-	"sync"
 	"time"
 
 	"encoding/json"
@@ -26,56 +23,6 @@ type deezerTrackSampleResponse struct {
 	Preview string `json:"preview"`
 }
 
-// Code to handle download's status
-type DownloadTracker struct {
-	sync.Mutex
-	status map[string]model.DownloadStatus
-	errs   map[string]string
-	codes  map[string]string
-}
-
-func NewDownloadTracker() *DownloadTracker {
-	return &DownloadTracker{
-		status: make(map[string]model.DownloadStatus),
-		errs:   make(map[string]string),
-		codes:  make(map[string]string),
-	}
-}
-
-func (dt *DownloadTracker) SetStatus(id string, s model.DownloadStatus) {
-	dt.Lock()
-	defer dt.Unlock()
-	dt.status[id] = s
-}
-
-func (dt *DownloadTracker) SetError(id string, code apierr.Code, msg string) {
-	dt.Lock()
-	defer dt.Unlock()
-	dt.errs[id] = msg
-	dt.codes[id] = string(code)
-	dt.status[id] = model.StatusFailed
-}
-
-func (dt *DownloadTracker) Get(id string) (model.DownloadStatus, string) {
-	dt.Lock()
-	defer dt.Unlock()
-	return dt.status[id], dt.errs[id]
-}
-
-func (dt *DownloadTracker) Code(id string) string {
-	dt.Lock()
-	defer dt.Unlock()
-	return dt.codes[id]
-}
-
-func (dt *DownloadTracker) Delete(id string) {
-	dt.Lock()
-	defer dt.Unlock()
-	delete(dt.status, id)
-	delete(dt.errs, id)
-	delete(dt.codes, id)
-}
-
 // AccountChecker tells whether the account of a source can be used.
 type AccountChecker interface {
 	Get(ctx context.Context, source string, refresh bool) model.Account
@@ -83,7 +30,7 @@ type AccountChecker interface {
 
 // Type definition for the main service
 type Streamrip struct {
-	tracker     *DownloadTracker
+	queue       *Queue
 	indexer     *Indexer
 	fileManager *FileManager
 	queries     *db.Queries
@@ -104,7 +51,6 @@ type Streamrip struct {
 func NewStreamrip(indexer *Indexer, fileManager *FileManager, queries *db.Queries, cfg config.Config,
 	ripCfg *RipConfig, creds *CredentialStore, accounts AccountChecker, red *redact.Redactor) *Streamrip {
 	return &Streamrip{
-		tracker:         NewDownloadTracker(),
 		indexer:         indexer,
 		fileManager:     fileManager,
 		queries:         queries,
@@ -183,6 +129,8 @@ func (s *Streamrip) resolveQuality(ctx context.Context, source string, quality i
 	return q, nil
 }
 
+// EnsureTrackForUser is the legacy download route: it puts one job in the
+// queue and tells what was done. The job id is the download id.
 func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc string, quality int64) (*model.DownloadResult, error) {
 	exists, err := s.indexer.IsTrackInLibrary(context.Background(), isrc)
 	if err != nil {
@@ -197,109 +145,63 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 	if err != nil {
 		return nil, err
 	}
-	isLinked := isLinkedInt == 1
 
-	downloadID := uuid.New().String()
 	source := s.cfg.Source
-
-	if exists && isLinked {
-		return &model.DownloadResult{ID: downloadID, Action: model.ActionNoop}, nil
-	} else if exists { // Just get the track info from the db and make the symlink to the apropiate user
-		// LinkTrackToUser creates the record for the symlink in the db
-		_, err := s.fileManager.LinkTrackToUser(ctx, isrc, user)
-		if err != nil {
-			return nil, err
+	if exists && isLinkedInt == 1 {
+		return &model.DownloadResult{ID: uuid.New().String(), Action: model.ActionNoop}, nil
+	}
+	if !exists {
+		effective, aerr := s.resolveQuality(ctx, source, quality)
+		if aerr != nil {
+			go s.saveDownloadHistory(ctx, uuid.New().String(), user, source, 0, 0, "failed", string(aerr.Code)+": "+aerr.Message)
+			return nil, aerr
 		}
-
-		s.tracker.SetStatus(downloadID, model.StatusSuccess)
-		track, err := s.queries.SearchTracksByISRC(context.Background(), sql.NullString{String: isrc, Valid: isrc != ""})
-		if err != nil && err != sql.ErrNoRows {
-			return nil, fmt.Errorf("error searching for the song by ISRC in the DB: %w", err)
+		if c, ok := s.runner.(interface{ Check() error }); ok {
+			if err := c.Check(); err != nil {
+				return nil, err
+			}
 		}
-
-		go s.saveDownloadHistory(ctx, downloadID, user, source, track.ID, quality, string(model.StatusSuccess), "")
-		return &model.DownloadResult{ID: downloadID, Action: model.ActionLinked}, nil
+		quality = int64(effective)
 	}
 
-	effective, aerr := s.resolveQuality(ctx, source, quality)
-	if aerr != nil {
-		go s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", string(aerr.Code)+": "+aerr.Message)
-		return nil, aerr
+	_, jobs, err := s.queue.Enqueue(ctx, user, source, int(quality), []QueueItem{{ID: songID, ISRC: isrc}})
+	if err != nil {
+		return nil, err
 	}
-	if c, ok := s.runner.(interface{ Check() error }); ok {
-		if err := c.Check(); err != nil {
-			return nil, err
-		}
+	job := jobs[0]
+	switch job.Action {
+	case model.JobNoop:
+		return &model.DownloadResult{ID: job.ID, Action: model.ActionNoop}, nil
+	case model.JobLink:
+		return &model.DownloadResult{ID: job.ID, Action: model.ActionLinked}, nil
 	}
-
-	s.tracker.SetStatus(downloadID, model.StatusDownloading)
-	time.AfterFunc(15*time.Minute, func() {
-		s.tracker.Delete(downloadID)
-	})
-
-	args := []string{"--quality", strconv.Itoa(effective), "--no-db", "id", source, "track", songID}
-	log.Printf("Executing rip: %v", args)
-
-	// The request context ends when the response is sent.
-	ctx = context.Background()
-	go func() {
-		fail := func(e *apierr.Error) {
-			s.tracker.SetError(downloadID, e.Code, e.Message)
-			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", string(e.Code)+": "+e.Message)
-		}
-
-		res, err := s.run(ctx, s.downloadTimeout, args...)
-		if err != nil {
-			fail(apierr.As(err))
-			return
-		}
-		if res.ExitCode != 0 {
-			fail(s.ripFailure(source, res, "rip terminó con error."))
-			return
-		}
-
-		// rip can exit 0 without the JSON block when the track is not
-		// available; the output then explains why. The path is read from the
-		// raw output: redaction could alter it.
-		downloadPath, err := extractDownloadPath(res.Stdout)
-		if err != nil {
-			fail(s.ripFailure(source, res, "rip no devolvió el archivo descargado."))
-			return
-		}
-
-		s.tracker.SetStatus(downloadID, model.StatusIndexing)
-
-		fileInfo, err := os.Stat(downloadPath)
-		if err != nil {
-			fail(apierr.New(apierr.Internal, fmt.Sprintf("file not found: %v", err)))
-			return
-		}
-
-		trackID, err := s.indexer.IndexFile(ctx, fileInfo, downloadPath, user)
-		if err != nil {
-			fail(apierr.New(apierr.Internal, fmt.Sprintf("indexing error: %v", err)))
-			return
-		}
-
-		_, err = s.fileManager.LinkTrackToUser(ctx, isrc, user)
-		if err != nil {
-			fail(apierr.New(apierr.Internal, fmt.Sprintf("symlink error: %v", err)))
-			return
-		}
-
-		s.tracker.SetStatus(downloadID, model.StatusSuccess)
-		s.saveDownloadHistory(ctx, downloadID, user, source, trackID, int64(effective), "success", "")
-	}()
-
-	return &model.DownloadResult{ID: downloadID, Action: model.ActionDownloading}, nil
+	return &model.DownloadResult{ID: job.ID, Action: model.ActionDownloading}, nil
 }
 
+// GetDownloadStatus reads the legacy status of a download from its job. A
+// queued job is reported as "downloading", the only waiting state the legacy
+// web UI knows. Unknown ids give an empty status.
+// SetRunner replaces the rip runner (tests).
+func (s *Streamrip) SetRunner(r RipRunner) { s.runner = r }
+
 func (s *Streamrip) GetDownloadStatus(id string) (model.DownloadStatus, string) {
-	return s.tracker.Get(id)
+	j, err := s.queries.GetDownloadJob(context.Background(), id)
+	if err != nil {
+		return "", ""
+	}
+	st := model.DownloadStatus(j.Status)
+	if st == model.StatusQueued {
+		st = model.StatusDownloading
+	}
+	return st, j.ErrorMessage.String
 }
 
 func (s *Streamrip) GetDownloadErrorCode(id string) string {
-	return s.tracker.Code(id)
+	j, err := s.queries.GetDownloadJob(context.Background(), id)
+	if err != nil {
+		return ""
+	}
+	return j.ErrorCode.String
 }
 
 func extractDownloadPath(output string) (string, error) {
@@ -361,6 +263,10 @@ func (s *Streamrip) saveDownloadHistory(
 	}
 
 	_, err = s.queries.InsertDownloadHistory(ctx, params)
+	if isUnique(err) { // a retried job already has a row: this one gets its own id
+		params.ID = uuid.New().String()
+		_, err = s.queries.InsertDownloadHistory(ctx, params)
+	}
 	if err != nil {
 		log.Printf("Error guardando historial de descarga: %v", err)
 	}
