@@ -1,10 +1,15 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log"
+	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
+	"time"
 
 	"github.com/alejandro-bustamante/sancho/server/internal/api"
 	"github.com/alejandro-bustamante/sancho/server/internal/api/controller"
@@ -62,12 +67,13 @@ func main() {
 	accountService := service.NewAccountService(credentialStore, redactor)
 	streamripService := service.NewStreamrip(indexerService, fileMangerService, queries, cfg, ripConfig, credentialStore, accountService, redactor)
 	thumbnailService := service.NewThumbnailService(queries)
+	queue := service.NewQueue(queries, streamripService, indexerService, fileMangerService, accountService, credentialStore, redactor)
 
 	// Inicializar handlers
 	downloadHandler := controller.NewMusicHandler(streamripService, indexerService, fileMangerService)
 	libraryHandler := controller.NewLibraryHandler(queries, indexerService, fileMangerService, thumbnailService)
 	userHandler := controller.NewUserHandler(queries)
-	v1Handler := controller.NewV1Handler(streamripService, accountService, cfg.Source, cfg.APIKey != "", config.Version)
+	v1Handler := controller.NewV1Handler(streamripService, accountService, queue, cfg.Source, cfg.APIKey != "", config.Version)
 
 	// Configurar router
 	router := gin.Default()
@@ -86,11 +92,38 @@ func main() {
 		V1:      v1Handler,
 	})
 
+	// SIGINT/SIGTERM: the HTTP server drains and the worker puts the job in
+	// progress back in the queue.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		queue.Run(ctx)
+	}()
+
 	port := config.HttpPort
-	log.Printf("Server running on http://localhost:%s", port)
-	// if err := router.Run(":" + port); err != nil {
-	if err := router.Run(":" + port); err != nil {
+	srv := &http.Server{Addr: ":" + port, Handler: router}
+	serveErr := make(chan error, 1)
+	go func() {
+		log.Printf("Server running on http://localhost:%s", port)
+		serveErr <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-serveErr:
 		log.Fatalf("Could not initialize the server. Error: %v", err)
+	case <-ctx.Done():
+	}
+	log.Printf("Shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP shutdown: %v", err)
+	}
+	select {
+	case <-workerDone:
+	case <-time.After(15 * time.Second):
+		log.Printf("The download worker did not stop in time")
 	}
 }
 

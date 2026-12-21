@@ -26,6 +26,19 @@ type Accounts interface {
 	ClearCredentials(ctx context.Context, source string) (model.Account, error)
 }
 
+// Downloads is the persistent queue and the library views built on it.
+type Downloads interface {
+	Enqueue(ctx context.Context, user, source string, quality int, items []service.QueueItem) (batchID string, jobs []model.Job, err error)
+	ListJobs(ctx context.Context, f service.JobFilter) (jobs []model.Job, nextCursor string, err error)
+	GetJob(ctx context.Context, id string) (model.Job, error)
+	RetryJob(ctx context.Context, id string) (model.Job, error)
+	CancelJob(ctx context.Context, id string) (model.Job, error)
+	State(ctx context.Context) (model.QueueState, error)
+	Resume(source string)
+	CheckLibrary(ctx context.Context, user string, isrcs []string) ([]model.LibraryCheckItem, error)
+	UserTracks(ctx context.Context, user string, limit int, cursor string) (tracks []model.LibraryTrack, nextCursor string, err error)
+}
+
 type Indexer interface {
 	// IndexFolder(ctx context.Context, rootDir, user string) error
 	IndexFolder(ctx context.Context, rootDir, user, service string, quality int) error

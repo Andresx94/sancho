@@ -23,6 +23,10 @@ const (
 	Internal          Code = "internal"
 	NotFound          Code = "not_found"
 	APIKeyRequired    Code = "api_key_required"
+	UserNotFound      Code = "user_not_found"
+	Conflict          Code = "conflict"
+	ISRCNotFound      Code = "isrc_not_found"
+	Interrupted       Code = "interrupted"
 )
 
 var statuses = map[Code]int{
@@ -39,6 +43,10 @@ var statuses = map[Code]int{
 	Internal:          http.StatusInternalServerError,
 	NotFound:          http.StatusNotFound,
 	APIKeyRequired:    http.StatusForbidden,
+	UserNotFound:      http.StatusNotFound,
+	Conflict:          http.StatusConflict,
+	ISRCNotFound:      http.StatusUnprocessableEntity,
+	Interrupted:       http.StatusInternalServerError,
 }
 
 // Error carries a stable code, a user-facing message and an HTTP status.
