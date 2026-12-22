@@ -27,7 +27,9 @@ func qualityParams(trackID int64, fq FileQuality, readErr string, wanted int, so
 		p.Source, p.SourceTrackID = old.Source, old.SourceTrackID
 	}
 	if wanted >= 0 {
-		p.WantedLevel = int64(wanted)
+		// Lossless is the minimum goal: a lossy file capped by the plan (a
+		// Deezer download, say) stays "below" so a later upgrade finds it.
+		p.WantedLevel = int64(max(wanted, DefaultWantedLevel))
 	}
 	if source != "" {
 		p.Source, p.SourceTrackID = nullStr(source), nullStr(sourceID)
