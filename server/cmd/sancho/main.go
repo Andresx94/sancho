@@ -97,10 +97,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	workerDone := make(chan struct{})
+	queue.SetBackground(ctx)
 	go func() {
 		defer close(workerDone)
 		queue.Run(ctx)
 	}()
+	// Quality of the files that have no record yet: headers only, read only.
+	go queue.Backfill(ctx)
 
 	port := config.HttpPort
 	srv := &http.Server{Addr: ":" + port, Handler: router}

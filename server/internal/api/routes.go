@@ -55,6 +55,12 @@ type V1Handler interface {
 	GetQueue(c *gin.Context)
 	CheckLibrary(c *gin.Context)
 	UserTracks(c *gin.Context)
+	ListTracks(c *gin.Context)
+	GetTrack(c *gin.Context)
+	UpgradeTrack(c *gin.Context)
+	PostUpgrades(c *gin.Context)
+	PostScan(c *gin.Context)
+	GetScan(c *gin.Context)
 }
 
 // Handlers groups every handler the router needs.
@@ -130,6 +136,12 @@ func RegisterRoutes(router *gin.Engine, o Options, h Handlers) {
 		v1.GET("/queue", h.V1.GetQueue)
 		v1.POST("/library/check", h.V1.CheckLibrary)
 		v1.GET("/users/:user/tracks", h.V1.UserTracks)
+		v1.GET("/tracks", h.V1.ListTracks)
+		v1.POST("/tracks/scan", h.V1.PostScan)
+		v1.GET("/tracks/scan", h.V1.GetScan)
+		v1.GET("/tracks/:id", h.V1.GetTrack)
+		v1.POST("/tracks/:id/upgrade", h.V1.UpgradeTrack)
+		v1.POST("/upgrades", h.V1.PostUpgrades)
 	}
 
 	registerFallback(router, o)

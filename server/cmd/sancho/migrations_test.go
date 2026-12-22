@@ -64,9 +64,9 @@ func schemaVersion(t *testing.T, conn *sql.DB) (v int, dirty bool) {
 }
 
 // The real database is at version 7 and has foreign keys that point to
-// deleted rows. Migration 0008 must run with foreign keys on (as main does),
-// leave every existing row alone and add its table.
-func TestMigration0008OnDatabaseWithBrokenReferences(t *testing.T) {
+// deleted rows. Migrations 0008 and 0009 must run with foreign keys on (as
+// main does), leave every existing row and table alone and only add tables.
+func TestMigrations0008And0009OnDatabaseWithBrokenReferences(t *testing.T) {
 	t.Chdir("../..") // main reads the migrations from ./migrations
 	dbPath := filepath.Join(t.TempDir(), "database.sancho")
 
@@ -122,7 +122,7 @@ func TestMigration0008OnDatabaseWithBrokenReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if v, dirty := schemaVersion(t, conn); v != 8 || dirty {
+	if v, dirty := schemaVersion(t, conn); v != 9 || dirty {
 		t.Fatalf("version = %d dirty = %v", v, dirty)
 	}
 	after := dump(t, conn, tables...)
@@ -136,7 +136,7 @@ func TestMigration0008OnDatabaseWithBrokenReferences(t *testing.T) {
 	}
 	// Existing tables and indexes keep their exact definition.
 	var schemaAfter string
-	conn.QueryRow(`SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '%download_job%' ORDER BY name)`).Scan(&schemaAfter)
+	conn.QueryRow(`SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT LIKE '%download_job%' AND name NOT LIKE '%track_quality%' ORDER BY name)`).Scan(&schemaAfter)
 	if schemaBefore != schemaAfter {
 		t.Errorf("an existing table or index changed:\n%s\n---\n%s", schemaBefore, schemaAfter)
 	}
@@ -164,10 +164,51 @@ func TestMigration0008OnDatabaseWithBrokenReferences(t *testing.T) {
 	if idx != 4 {
 		t.Errorf("indexes of download_job: %d", idx)
 	}
+	// Upgrade jobs fit too (migration 0008 allows the action).
+	if _, err := conn.Exec(`INSERT INTO download_job (id, user_id, source, source_track_id, quality, status, action, track_id, created_at, updated_at)
+		VALUES ('up1', 1, 'qobuz', 'track:1', 4, 'queued', 'upgrade', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`); err != nil {
+		t.Errorf("an upgrade job must fit: %v", err)
+	}
 	conn.Exec(`DELETE FROM download_job`)
+
+	// track_quality: statuses are checked, a deleted track takes its row along
+	// (the trigger works with foreign keys off, as the server runs).
+	qins := func(id int, status string) error {
+		_, err := conn.Exec(`INSERT INTO track_quality (track_id, level, status, checked_at) VALUES (?, 2, ?, CURRENT_TIMESTAMP)`, id, status)
+		return err
+	}
+	for i, st := range []string{"ok", "below", "max_available", "unknown"} {
+		if i == 3 {
+			i = 900 // a track that does not exist: no foreign key to stop it
+		}
+		if err := qins(i+1, st); err != nil {
+			t.Errorf("status %s must fit: %v", st, err)
+		}
+	}
+	if err := qins(5, "bogus"); err == nil {
+		t.Error("status must be checked")
+	}
+	if err := qins(1, "ok"); err == nil {
+		t.Error("one row per track")
+	}
+	if _, err := conn.Exec(`INSERT INTO track (id, title, normalized_title, artist_id, album_id, file_path, isrc) VALUES (50, 'Z', 'z', 1, 1, '/sancho/library/z.flac', 'I50')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := qins(50, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(`DELETE FROM track WHERE id = 50`); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	conn.QueryRow(`SELECT COUNT(*) FROM track_quality WHERE track_id = 50`).Scan(&left)
+	if left != 0 {
+		t.Error("the quality row of a deleted track must go with it")
+	}
+	conn.Exec(`DELETE FROM track_quality`)
 	conn.Close()
 
-	// Down: the table goes, nothing else.
+	// Down: both tables go, nothing else.
 	down, _ := sql.Open("sqlite3", "file:"+dbPath+"?cache=shared&_fk=1")
 	defer down.Close()
 	driver, err = sqlite.WithInstance(down, &sqlite.Config{})
@@ -178,16 +219,21 @@ func TestMigration0008OnDatabaseWithBrokenReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Steps(-1); err != nil {
+	if err := m.Steps(-2); err != nil {
 		t.Fatalf("down: %v", err)
 	}
 	if v, _ := schemaVersion(t, down); v != 7 {
 		t.Errorf("version after down = %d", v)
 	}
 	var gone int
-	down.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%download_job%'`).Scan(&gone)
+	down.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%download_job%' OR name LIKE '%track_quality%'`).Scan(&gone)
 	if gone != 0 {
-		t.Error("download_job was not dropped")
+		t.Error("download_job or track_quality was not dropped")
+	}
+	var schemaDown string
+	down.QueryRow(`SELECT group_concat(sql, ';') FROM (SELECT sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name)`).Scan(&schemaDown)
+	if schemaBefore != schemaDown {
+		t.Errorf("the schema after the down migrations is not the one of version 7:\n%s\n---\n%s", schemaBefore, schemaDown)
 	}
 	again := dump(t, down, tables...)
 	for _, tb := range tables {

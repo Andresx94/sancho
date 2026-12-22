@@ -84,6 +84,23 @@ type Track struct {
 	CreatedAt       time.Time      `json:"created_at"`
 }
 
+type TrackQuality struct {
+	TrackID           int64          `json:"track_id"`
+	Codec             sql.NullString `json:"codec"`
+	BitDepth          sql.NullInt64  `json:"bit_depth"`
+	SampleRate        sql.NullInt64  `json:"sample_rate"`
+	Bitrate           sql.NullInt64  `json:"bitrate"`
+	Level             sql.NullInt64  `json:"level"`
+	WantedLevel       int64          `json:"wanted_level"`
+	MaxAvailableLevel sql.NullInt64  `json:"max_available_level"`
+	MaxCheckedAt      sql.NullTime   `json:"max_checked_at"`
+	Status            string         `json:"status"`
+	Source            sql.NullString `json:"source"`
+	SourceTrackID     sql.NullString `json:"source_track_id"`
+	CheckedAt         time.Time      `json:"checked_at"`
+	Error             sql.NullString `json:"error"`
+}
+
 type User struct {
 	ID           int64          `json:"id"`
 	Username     string         `json:"username"`

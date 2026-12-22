@@ -37,6 +37,13 @@ type Downloads interface {
 	Resume(source string)
 	CheckLibrary(ctx context.Context, user string, isrcs []string) ([]model.LibraryCheckItem, error)
 	UserTracks(ctx context.Context, user string, limit int, cursor string) (tracks []model.LibraryTrack, nextCursor string, err error)
+	// Quality of the files, upgrades and the scan that fills the quality rows.
+	ListTracks(ctx context.Context, f service.TrackFilter) (tracks []model.QualityTrack, nextCursor string, err error)
+	GetTrack(ctx context.Context, id int64) (model.QualityTrack, error)
+	UpgradeTrack(ctx context.Context, trackID int64, source string, quality *int) (model.Job, error)
+	UpgradeTracks(ctx context.Context, req service.UpgradeRequest) (model.UpgradeResult, error)
+	StartScan(o service.ScanOptions) model.ScanStatus
+	ScanState() model.ScanStatus
 }
 
 type Indexer interface {
