@@ -16,6 +16,8 @@ import (
 type FileManager struct {
 	db      *sql.DB
 	queries *db.Queries
+	// crashAt stops SwapTrackFile after a stage without undoing it (tests).
+	crashAt string
 }
 
 func NewFileManager(db *sql.DB, queries *db.Queries) *FileManager {

@@ -9,7 +9,7 @@ CREATE TABLE download_job (
     isrc TEXT NOT NULL DEFAULT '',
     quality INTEGER NOT NULL, -- level asked, already limited to the plan
     status TEXT NOT NULL CHECK(status IN ('queued', 'downloading', 'indexing', 'success', 'failed', 'canceled')),
-    action TEXT NOT NULL CHECK(action IN ('download', 'link', 'noop')),
+    action TEXT NOT NULL CHECK(action IN ('download', 'link', 'noop', 'upgrade')),
     attempts INTEGER NOT NULL DEFAULT 0,
     max_attempts INTEGER NOT NULL DEFAULT 3,
     error_code TEXT,

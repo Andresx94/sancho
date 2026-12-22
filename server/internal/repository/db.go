@@ -45,8 +45,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.countQueuedDownloadJobsBySourceStmt, err = db.PrepareContext(ctx, countQueuedDownloadJobsBySource); err != nil {
 		return nil, fmt.Errorf("error preparing query CountQueuedDownloadJobsBySource: %w", err)
 	}
+	if q.countTracksStmt, err = db.PrepareContext(ctx, countTracks); err != nil {
+		return nil, fmt.Errorf("error preparing query CountTracks: %w", err)
+	}
+	if q.countTracksByQualityStatusStmt, err = db.PrepareContext(ctx, countTracksByQualityStatus); err != nil {
+		return nil, fmt.Errorf("error preparing query CountTracksByQualityStatus: %w", err)
+	}
 	if q.countTracksInAlbumStmt, err = db.PrepareContext(ctx, countTracksInAlbum); err != nil {
 		return nil, fmt.Errorf("error preparing query CountTracksInAlbum: %w", err)
+	}
+	if q.countTracksWithoutQualityStmt, err = db.PrepareContext(ctx, countTracksWithoutQuality); err != nil {
+		return nil, fmt.Errorf("error preparing query CountTracksWithoutQuality: %w", err)
 	}
 	if q.countUsersForTrackStmt, err = db.PrepareContext(ctx, countUsersForTrack); err != nil {
 		return nil, fmt.Errorf("error preparing query CountUsersForTrack: %w", err)
@@ -96,8 +105,20 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getLiveDownloadJobStmt, err = db.PrepareContext(ctx, getLiveDownloadJob); err != nil {
 		return nil, fmt.Errorf("error preparing query GetLiveDownloadJob: %w", err)
 	}
+	if q.getLiveUpgradeJobForTrackStmt, err = db.PrepareContext(ctx, getLiveUpgradeJobForTrack); err != nil {
+		return nil, fmt.Errorf("error preparing query GetLiveUpgradeJobForTrack: %w", err)
+	}
+	if q.getTrackByFilePathStmt, err = db.PrepareContext(ctx, getTrackByFilePath); err != nil {
+		return nil, fmt.Errorf("error preparing query GetTrackByFilePath: %w", err)
+	}
 	if q.getTrackByIDStmt, err = db.PrepareContext(ctx, getTrackByID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetTrackByID: %w", err)
+	}
+	if q.getTrackQualityStmt, err = db.PrepareContext(ctx, getTrackQuality); err != nil {
+		return nil, fmt.Errorf("error preparing query GetTrackQuality: %w", err)
+	}
+	if q.getTrackWithQualityStmt, err = db.PrepareContext(ctx, getTrackWithQuality); err != nil {
+		return nil, fmt.Errorf("error preparing query GetTrackWithQuality: %w", err)
 	}
 	if q.getUserByUsernameStmt, err = db.PrepareContext(ctx, getUserByUsername); err != nil {
 		return nil, fmt.Errorf("error preparing query GetUserByUsername: %w", err)
@@ -144,11 +165,29 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.listInterruptedDownloadJobsStmt, err = db.PrepareContext(ctx, listInterruptedDownloadJobs); err != nil {
 		return nil, fmt.Errorf("error preparing query ListInterruptedDownloadJobs: %w", err)
 	}
+	if q.listTrackIDsByQualityStatusStmt, err = db.PrepareContext(ctx, listTrackIDsByQualityStatus); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTrackIDsByQualityStatus: %w", err)
+	}
+	if q.listTrackOwnersStmt, err = db.PrepareContext(ctx, listTrackOwners); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTrackOwners: %w", err)
+	}
 	if q.listTracksByDateStmt, err = db.PrepareContext(ctx, listTracksByDate); err != nil {
 		return nil, fmt.Errorf("error preparing query ListTracksByDate: %w", err)
 	}
 	if q.listTracksByUsernameStmt, err = db.PrepareContext(ctx, listTracksByUsername); err != nil {
 		return nil, fmt.Errorf("error preparing query ListTracksByUsername: %w", err)
+	}
+	if q.listTracksForScanStmt, err = db.PrepareContext(ctx, listTracksForScan); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTracksForScan: %w", err)
+	}
+	if q.listTracksPageStmt, err = db.PrepareContext(ctx, listTracksPage); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTracksPage: %w", err)
+	}
+	if q.listTracksToCheckAvailableStmt, err = db.PrepareContext(ctx, listTracksToCheckAvailable); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTracksToCheckAvailable: %w", err)
+	}
+	if q.listTracksWithoutQualityStmt, err = db.PrepareContext(ctx, listTracksWithoutQuality); err != nil {
+		return nil, fmt.Errorf("error preparing query ListTracksWithoutQuality: %w", err)
 	}
 	if q.listUserTracksPageStmt, err = db.PrepareContext(ctx, listUserTracksPage); err != nil {
 		return nil, fmt.Errorf("error preparing query ListUserTracksPage: %w", err)
@@ -174,6 +213,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.setDownloadJobStatusStmt, err = db.PrepareContext(ctx, setDownloadJobStatus); err != nil {
 		return nil, fmt.Errorf("error preparing query SetDownloadJobStatus: %w", err)
 	}
+	if q.setTrackQualityMaxStmt, err = db.PrepareContext(ctx, setTrackQualityMax); err != nil {
+		return nil, fmt.Errorf("error preparing query SetTrackQualityMax: %w", err)
+	}
+	if q.setTrackQualitySourceStmt, err = db.PrepareContext(ctx, setTrackQualitySource); err != nil {
+		return nil, fmt.Errorf("error preparing query SetTrackQualitySource: %w", err)
+	}
 	if q.startDownloadJobStmt, err = db.PrepareContext(ctx, startDownloadJob); err != nil {
 		return nil, fmt.Errorf("error preparing query StartDownloadJob: %w", err)
 	}
@@ -189,8 +234,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.updateLastLoginStmt, err = db.PrepareContext(ctx, updateLastLogin); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateLastLogin: %w", err)
 	}
+	if q.updateTrackFileStmt, err = db.PrepareContext(ctx, updateTrackFile); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateTrackFile: %w", err)
+	}
 	if q.updateTrackFilePathStmt, err = db.PrepareContext(ctx, updateTrackFilePath); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateTrackFilePath: %w", err)
+	}
+	if q.updateUserTrackSymlinkStmt, err = db.PrepareContext(ctx, updateUserTrackSymlink); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateUserTrackSymlink: %w", err)
+	}
+	if q.upsertTrackQualityStmt, err = db.PrepareContext(ctx, upsertTrackQuality); err != nil {
+		return nil, fmt.Errorf("error preparing query UpsertTrackQuality: %w", err)
 	}
 	return &q, nil
 }
@@ -232,9 +286,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing countQueuedDownloadJobsBySourceStmt: %w", cerr)
 		}
 	}
+	if q.countTracksStmt != nil {
+		if cerr := q.countTracksStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countTracksStmt: %w", cerr)
+		}
+	}
+	if q.countTracksByQualityStatusStmt != nil {
+		if cerr := q.countTracksByQualityStatusStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countTracksByQualityStatusStmt: %w", cerr)
+		}
+	}
 	if q.countTracksInAlbumStmt != nil {
 		if cerr := q.countTracksInAlbumStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countTracksInAlbumStmt: %w", cerr)
+		}
+	}
+	if q.countTracksWithoutQualityStmt != nil {
+		if cerr := q.countTracksWithoutQualityStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countTracksWithoutQualityStmt: %w", cerr)
 		}
 	}
 	if q.countUsersForTrackStmt != nil {
@@ -317,9 +386,29 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getLiveDownloadJobStmt: %w", cerr)
 		}
 	}
+	if q.getLiveUpgradeJobForTrackStmt != nil {
+		if cerr := q.getLiveUpgradeJobForTrackStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getLiveUpgradeJobForTrackStmt: %w", cerr)
+		}
+	}
+	if q.getTrackByFilePathStmt != nil {
+		if cerr := q.getTrackByFilePathStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getTrackByFilePathStmt: %w", cerr)
+		}
+	}
 	if q.getTrackByIDStmt != nil {
 		if cerr := q.getTrackByIDStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getTrackByIDStmt: %w", cerr)
+		}
+	}
+	if q.getTrackQualityStmt != nil {
+		if cerr := q.getTrackQualityStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getTrackQualityStmt: %w", cerr)
+		}
+	}
+	if q.getTrackWithQualityStmt != nil {
+		if cerr := q.getTrackWithQualityStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getTrackWithQualityStmt: %w", cerr)
 		}
 	}
 	if q.getUserByUsernameStmt != nil {
@@ -397,6 +486,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing listInterruptedDownloadJobsStmt: %w", cerr)
 		}
 	}
+	if q.listTrackIDsByQualityStatusStmt != nil {
+		if cerr := q.listTrackIDsByQualityStatusStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTrackIDsByQualityStatusStmt: %w", cerr)
+		}
+	}
+	if q.listTrackOwnersStmt != nil {
+		if cerr := q.listTrackOwnersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTrackOwnersStmt: %w", cerr)
+		}
+	}
 	if q.listTracksByDateStmt != nil {
 		if cerr := q.listTracksByDateStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listTracksByDateStmt: %w", cerr)
@@ -405,6 +504,26 @@ func (q *Queries) Close() error {
 	if q.listTracksByUsernameStmt != nil {
 		if cerr := q.listTracksByUsernameStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listTracksByUsernameStmt: %w", cerr)
+		}
+	}
+	if q.listTracksForScanStmt != nil {
+		if cerr := q.listTracksForScanStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTracksForScanStmt: %w", cerr)
+		}
+	}
+	if q.listTracksPageStmt != nil {
+		if cerr := q.listTracksPageStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTracksPageStmt: %w", cerr)
+		}
+	}
+	if q.listTracksToCheckAvailableStmt != nil {
+		if cerr := q.listTracksToCheckAvailableStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTracksToCheckAvailableStmt: %w", cerr)
+		}
+	}
+	if q.listTracksWithoutQualityStmt != nil {
+		if cerr := q.listTracksWithoutQualityStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listTracksWithoutQualityStmt: %w", cerr)
 		}
 	}
 	if q.listUserTracksPageStmt != nil {
@@ -447,6 +566,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing setDownloadJobStatusStmt: %w", cerr)
 		}
 	}
+	if q.setTrackQualityMaxStmt != nil {
+		if cerr := q.setTrackQualityMaxStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing setTrackQualityMaxStmt: %w", cerr)
+		}
+	}
+	if q.setTrackQualitySourceStmt != nil {
+		if cerr := q.setTrackQualitySourceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing setTrackQualitySourceStmt: %w", cerr)
+		}
+	}
 	if q.startDownloadJobStmt != nil {
 		if cerr := q.startDownloadJobStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing startDownloadJobStmt: %w", cerr)
@@ -472,9 +601,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateLastLoginStmt: %w", cerr)
 		}
 	}
+	if q.updateTrackFileStmt != nil {
+		if cerr := q.updateTrackFileStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateTrackFileStmt: %w", cerr)
+		}
+	}
 	if q.updateTrackFilePathStmt != nil {
 		if cerr := q.updateTrackFilePathStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateTrackFilePathStmt: %w", cerr)
+		}
+	}
+	if q.updateUserTrackSymlinkStmt != nil {
+		if cerr := q.updateUserTrackSymlinkStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateUserTrackSymlinkStmt: %w", cerr)
+		}
+	}
+	if q.upsertTrackQualityStmt != nil {
+		if cerr := q.upsertTrackQualityStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing upsertTrackQualityStmt: %w", cerr)
 		}
 	}
 	return err
@@ -523,7 +667,10 @@ type Queries struct {
 	countAlbumsByArtistStmt                  *sql.Stmt
 	countDownloadJobsByStatusStmt            *sql.Stmt
 	countQueuedDownloadJobsBySourceStmt      *sql.Stmt
+	countTracksStmt                          *sql.Stmt
+	countTracksByQualityStatusStmt           *sql.Stmt
 	countTracksInAlbumStmt                   *sql.Stmt
+	countTracksWithoutQualityStmt            *sql.Stmt
 	countUsersForTrackStmt                   *sql.Stmt
 	deleteAlbumStmt                          *sql.Stmt
 	deleteArtistStmt                         *sql.Stmt
@@ -540,7 +687,11 @@ type Queries struct {
 	getDownloadJobStmt                       *sql.Stmt
 	getFirstTrackByAlbumIDStmt               *sql.Stmt
 	getLiveDownloadJobStmt                   *sql.Stmt
+	getLiveUpgradeJobForTrackStmt            *sql.Stmt
+	getTrackByFilePathStmt                   *sql.Stmt
 	getTrackByIDStmt                         *sql.Stmt
+	getTrackQualityStmt                      *sql.Stmt
+	getTrackWithQualityStmt                  *sql.Stmt
 	getUserByUsernameStmt                    *sql.Stmt
 	getUserTrackStmt                         *sql.Stmt
 	getUsernameByIDStmt                      *sql.Stmt
@@ -556,8 +707,14 @@ type Queries struct {
 	listISRCsOwnedByUserStmt                 *sql.Stmt
 	listISRCsWithLiveJobStmt                 *sql.Stmt
 	listInterruptedDownloadJobsStmt          *sql.Stmt
+	listTrackIDsByQualityStatusStmt          *sql.Stmt
+	listTrackOwnersStmt                      *sql.Stmt
 	listTracksByDateStmt                     *sql.Stmt
 	listTracksByUsernameStmt                 *sql.Stmt
+	listTracksForScanStmt                    *sql.Stmt
+	listTracksPageStmt                       *sql.Stmt
+	listTracksToCheckAvailableStmt           *sql.Stmt
+	listTracksWithoutQualityStmt             *sql.Stmt
 	listUserTracksPageStmt                   *sql.Stmt
 	nextQueuedDownloadJobStmt                *sql.Stmt
 	nextRetryDownloadJobStmt                 *sql.Stmt
@@ -566,12 +723,17 @@ type Queries struct {
 	searchTracksByISRCStmt                   *sql.Stmt
 	searchTracksByTitleStmt                  *sql.Stmt
 	setDownloadJobStatusStmt                 *sql.Stmt
+	setTrackQualityMaxStmt                   *sql.Stmt
+	setTrackQualitySourceStmt                *sql.Stmt
 	startDownloadJobStmt                     *sql.Stmt
 	trackExistsByISRCStmt                    *sql.Stmt
 	updateAlbumArtPathStmt                   *sql.Stmt
 	updateDownloadCompletionStmt             *sql.Stmt
 	updateLastLoginStmt                      *sql.Stmt
+	updateTrackFileStmt                      *sql.Stmt
 	updateTrackFilePathStmt                  *sql.Stmt
+	updateUserTrackSymlinkStmt               *sql.Stmt
+	upsertTrackQualityStmt                   *sql.Stmt
 }
 
 func (q *Queries) WithTx(tx *sql.Tx) *Queries {
@@ -585,7 +747,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		countAlbumsByArtistStmt:                  q.countAlbumsByArtistStmt,
 		countDownloadJobsByStatusStmt:            q.countDownloadJobsByStatusStmt,
 		countQueuedDownloadJobsBySourceStmt:      q.countQueuedDownloadJobsBySourceStmt,
+		countTracksStmt:                          q.countTracksStmt,
+		countTracksByQualityStatusStmt:           q.countTracksByQualityStatusStmt,
 		countTracksInAlbumStmt:                   q.countTracksInAlbumStmt,
+		countTracksWithoutQualityStmt:            q.countTracksWithoutQualityStmt,
 		countUsersForTrackStmt:                   q.countUsersForTrackStmt,
 		deleteAlbumStmt:                          q.deleteAlbumStmt,
 		deleteArtistStmt:                         q.deleteArtistStmt,
@@ -602,7 +767,11 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getDownloadJobStmt:                       q.getDownloadJobStmt,
 		getFirstTrackByAlbumIDStmt:               q.getFirstTrackByAlbumIDStmt,
 		getLiveDownloadJobStmt:                   q.getLiveDownloadJobStmt,
+		getLiveUpgradeJobForTrackStmt:            q.getLiveUpgradeJobForTrackStmt,
+		getTrackByFilePathStmt:                   q.getTrackByFilePathStmt,
 		getTrackByIDStmt:                         q.getTrackByIDStmt,
+		getTrackQualityStmt:                      q.getTrackQualityStmt,
+		getTrackWithQualityStmt:                  q.getTrackWithQualityStmt,
 		getUserByUsernameStmt:                    q.getUserByUsernameStmt,
 		getUserTrackStmt:                         q.getUserTrackStmt,
 		getUsernameByIDStmt:                      q.getUsernameByIDStmt,
@@ -618,8 +787,14 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listISRCsOwnedByUserStmt:                 q.listISRCsOwnedByUserStmt,
 		listISRCsWithLiveJobStmt:                 q.listISRCsWithLiveJobStmt,
 		listInterruptedDownloadJobsStmt:          q.listInterruptedDownloadJobsStmt,
+		listTrackIDsByQualityStatusStmt:          q.listTrackIDsByQualityStatusStmt,
+		listTrackOwnersStmt:                      q.listTrackOwnersStmt,
 		listTracksByDateStmt:                     q.listTracksByDateStmt,
 		listTracksByUsernameStmt:                 q.listTracksByUsernameStmt,
+		listTracksForScanStmt:                    q.listTracksForScanStmt,
+		listTracksPageStmt:                       q.listTracksPageStmt,
+		listTracksToCheckAvailableStmt:           q.listTracksToCheckAvailableStmt,
+		listTracksWithoutQualityStmt:             q.listTracksWithoutQualityStmt,
 		listUserTracksPageStmt:                   q.listUserTracksPageStmt,
 		nextQueuedDownloadJobStmt:                q.nextQueuedDownloadJobStmt,
 		nextRetryDownloadJobStmt:                 q.nextRetryDownloadJobStmt,
@@ -628,11 +803,16 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		searchTracksByISRCStmt:                   q.searchTracksByISRCStmt,
 		searchTracksByTitleStmt:                  q.searchTracksByTitleStmt,
 		setDownloadJobStatusStmt:                 q.setDownloadJobStatusStmt,
+		setTrackQualityMaxStmt:                   q.setTrackQualityMaxStmt,
+		setTrackQualitySourceStmt:                q.setTrackQualitySourceStmt,
 		startDownloadJobStmt:                     q.startDownloadJobStmt,
 		trackExistsByISRCStmt:                    q.trackExistsByISRCStmt,
 		updateAlbumArtPathStmt:                   q.updateAlbumArtPathStmt,
 		updateDownloadCompletionStmt:             q.updateDownloadCompletionStmt,
 		updateLastLoginStmt:                      q.updateLastLoginStmt,
+		updateTrackFileStmt:                      q.updateTrackFileStmt,
 		updateTrackFilePathStmt:                  q.updateTrackFilePathStmt,
+		updateUserTrackSymlinkStmt:               q.updateUserTrackSymlinkStmt,
+		upsertTrackQualityStmt:                   q.upsertTrackQualityStmt,
 	}
 }

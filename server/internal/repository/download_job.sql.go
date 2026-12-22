@@ -614,7 +614,7 @@ func (q *Queries) ListUserTracksPage(ctx context.Context, arg ListUserTracksPage
 
 const nextQueuedDownloadJob = `-- name: NextQueuedDownloadJob :one
 SELECT id, user_id, source, source_track_id, isrc, quality, status, "action", attempts, max_attempts, error_code, error_message, warning, track_id, batch_id, retry_at, created_at, started_at, finished_at, updated_at FROM download_job
-WHERE status = 'queued' AND (action != 'download' OR source NOT IN (/*SLICE:paused*/?))
+WHERE status = 'queued' AND (action IN ('link', 'noop') OR source NOT IN (/*SLICE:paused*/?))
   AND (retry_at IS NULL OR retry_at <= ?2)
 ORDER BY created_at, id
 LIMIT 1

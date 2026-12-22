@@ -27,6 +27,13 @@ const (
 	Conflict          Code = "conflict"
 	ISRCNotFound      Code = "isrc_not_found"
 	Interrupted       Code = "interrupted"
+
+	// Upgrade jobs: the current file is always left as it was.
+	NotBetter           Code = "not_better"
+	ISRCMismatch        Code = "isrc_mismatch"
+	DurationMismatch    Code = "duration_mismatch"
+	SourceTrackNotFound Code = "source_track_not_found"
+	FileMissing         Code = "file_missing"
 )
 
 var statuses = map[Code]int{
@@ -47,6 +54,12 @@ var statuses = map[Code]int{
 	Conflict:          http.StatusConflict,
 	ISRCNotFound:      http.StatusUnprocessableEntity,
 	Interrupted:       http.StatusInternalServerError,
+
+	NotBetter:           http.StatusUnprocessableEntity,
+	ISRCMismatch:        http.StatusUnprocessableEntity,
+	DurationMismatch:    http.StatusUnprocessableEntity,
+	SourceTrackNotFound: http.StatusNotFound,
+	FileMissing:         http.StatusUnprocessableEntity,
 }
 
 // Error carries a stable code, a user-facing message and an HTTP status.

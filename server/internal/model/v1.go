@@ -72,6 +72,7 @@ const (
 	JobDownload = "download"
 	JobLink     = "link"
 	JobNoop     = "noop"
+	JobUpgrade  = "upgrade"
 )
 
 // Job is a download job of the persistent queue.
@@ -142,4 +143,65 @@ type LibraryTrack struct {
 	Channels   *int64    `json:"channels"`
 	FileSize   *int64    `json:"file_size"`
 	LinkedAt   time.Time `json:"linked_at"`
+}
+
+// Quality is what is known about the file of a track.
+type Quality struct {
+	Codec             *string   `json:"codec"`
+	BitDepth          *int64    `json:"bit_depth"`
+	SampleRate        *int64    `json:"sample_rate"`
+	Bitrate           *int64    `json:"bitrate"`
+	Level             *int64    `json:"level"`
+	WantedLevel       int64     `json:"wanted_level"`
+	MaxAvailableLevel *int64    `json:"max_available_level"`
+	Status            string    `json:"status"`
+	Source            *string   `json:"source"`
+	SourceTrackID     *string   `json:"source_track_id"`
+	CheckedAt         time.Time `json:"checked_at"`
+	Error             *string   `json:"error"`
+}
+
+// QualityTrack is a track of the library with the quality of its file.
+// Quality is null until the file has been read.
+type QualityTrack struct {
+	ID         int64    `json:"id"`
+	Title      string   `json:"title"`
+	Artist     *string  `json:"artist"`
+	Album      *string  `json:"album"`
+	ISRC       *string  `json:"isrc"`
+	DurationMS *int64   `json:"duration_ms"`
+	FileSize   *int64   `json:"file_size"`
+	Users      []string `json:"users,omitempty"`
+	Quality    *Quality `json:"quality"`
+}
+
+// UpgradeSkip is a track an upgrade request did not queue, and why
+// (not_found, no_owner, no_isrc, max_available).
+type UpgradeSkip struct {
+	TrackID int64  `json:"track_id"`
+	Reason  string `json:"reason"`
+}
+
+// UpgradeResult is the answer of POST /upgrades.
+type UpgradeResult struct {
+	BatchID string        `json:"batch_id"`
+	Jobs    []Job         `json:"jobs"`
+	Skipped []UpgradeSkip `json:"skipped"`
+	// Matched is how many tracks have the asked quality_status (only for
+	// that kind of request); the batch is capped, so it can be more than Jobs.
+	Matched *int64 `json:"matched"`
+}
+
+// ScanStatus is the progress of the quality scan.
+type ScanStatus struct {
+	Running          bool       `json:"running"`
+	Mode             string     `json:"mode"` // missing, all, or "" if it never ran
+	CheckAvailable   bool       `json:"check_available"`
+	StartedAt        *time.Time `json:"started_at"`
+	FinishedAt       *time.Time `json:"finished_at"`
+	Total            int64      `json:"total"`
+	Processed        int64      `json:"processed"`
+	Unreadable       int64      `json:"unreadable"`
+	AvailableChecked int64      `json:"available_checked"`
+	AvailableNote    string     `json:"available_note"`
 }

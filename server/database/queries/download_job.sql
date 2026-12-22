@@ -38,7 +38,7 @@ LIMIT sqlc.arg('max_rows');
 
 -- name: NextQueuedDownloadJob :one
 SELECT * FROM download_job
-WHERE status = 'queued' AND (action != 'download' OR source NOT IN (sqlc.slice('paused')))
+WHERE status = 'queued' AND (action IN ('link', 'noop') OR source NOT IN (sqlc.slice('paused')))
   AND (retry_at IS NULL OR retry_at <= sqlc.arg('now'))
 ORDER BY created_at, id
 LIMIT 1;

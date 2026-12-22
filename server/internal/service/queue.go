@@ -72,6 +72,12 @@ type Queue struct {
 	PauseRecheck time.Duration
 	// StagingRoot holds one folder per job ("" = <SanchoPath>/.staging).
 	StagingRoot string
+	// CheckInterval spaces the calls of a scan that asks Qobuz for the best
+	// quality of each track; CheckLimit caps them per scan.
+	CheckInterval time.Duration
+	CheckLimit    int
+
+	scan scanState
 
 	mu      sync.Mutex
 	paused  map[string]pauseInfo
@@ -85,11 +91,13 @@ func NewQueue(queries *db.Queries, rip *Streamrip, indexer *Indexer, files *File
 	accounts AccountChecker, creds *CredentialStore, red *redact.Redactor) *Queue {
 	q := &Queue{
 		queries: queries, rip: rip, indexer: indexer, files: files, accounts: accounts, red: red,
-		Now:          time.Now,
-		Backoff:      []time.Duration{30 * time.Second, 2 * time.Minute},
-		PauseRecheck: 10 * time.Minute,
-		paused:       map[string]pauseInfo{},
-		wakeCh:       make(chan struct{}, 1),
+		Now:           time.Now,
+		Backoff:       []time.Duration{30 * time.Second, 2 * time.Minute},
+		PauseRecheck:  10 * time.Minute,
+		CheckInterval: 1500 * time.Millisecond,
+		CheckLimit:    MaxAvailableChecks,
+		paused:        map[string]pauseInfo{},
+		wakeCh:        make(chan struct{}, 1),
 	}
 	if rip != nil {
 		rip.queue = q

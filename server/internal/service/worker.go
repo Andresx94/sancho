@@ -56,6 +56,8 @@ func (q *Queue) backoff(attempts int) time.Duration {
 // half-downloaded files of rip are removed.
 func (q *Queue) Recover() {
 	bg := context.Background()
+	// An upgrade cut short is repaired before anything else touches the files.
+	q.files.RecoverSwaps()
 	jobs, err := q.queries.ListInterruptedDownloadJobs(bg)
 	if err != nil {
 		log.Printf("queue: could not list interrupted jobs: %v", err)
@@ -299,12 +301,17 @@ func (q *Queue) execute(ctx context.Context, job db.DownloadJob) jobResult {
 		return jobResult{}
 	}
 
+	if job.Action == model.JobUpgrade {
+		return q.upgrade(ctx, job)
+	}
+
 	// The song may be in the library by now (another job, or an old link job).
 	track, err := q.queries.SearchTracksByISRC(bg, sql.NullString{String: job.Isrc, Valid: true})
 	if err == nil {
 		if _, err := q.files.LinkExistingTrack(bg, track.ID, user); err != nil {
 			return jobResult{err: internal(err, "link job "+job.ID)}
 		}
+		q.noteQuality(track.ID, false, int(job.Quality), "", "")
 		return jobResult{trackID: track.ID}
 	}
 	if err != sql.ErrNoRows {
@@ -313,11 +320,10 @@ func (q *Queue) execute(ctx context.Context, job db.DownloadJob) jobResult {
 	return q.download(ctx, job, user)
 }
 
-func (q *Queue) download(ctx context.Context, job db.DownloadJob, user string) jobResult {
-	bg := context.Background()
-	source := job.Source
-
-	effective := int(job.Quality)
+// prepare checks the account of a source before rip runs and lowers the
+// quality to what the plan allows.
+func (q *Queue) prepare(ctx context.Context, source string, quality int) (int, *apierr.Error) {
+	effective := quality
 	acc := q.accounts.Get(ctx, source, false)
 	switch acc.Status {
 	case model.AccountOK:
@@ -325,42 +331,63 @@ func (q *Queue) download(ctx context.Context, job db.DownloadJob, user string) j
 			effective = *acc.MaxQuality
 		}
 	case string(apierr.NoSubscription), string(apierr.LoginFailed), string(apierr.BadAppCredentials):
-		return jobResult{err: accountError(acc)}
+		return 0, accountError(acc)
 	}
 	if c, ok := q.rip.runner.(interface{ Check() error }); ok {
 		if err := c.Check(); err != nil {
-			return jobResult{err: apierr.As(err)}
+			return 0, apierr.As(err)
 		}
 	}
+	return effective, nil
+}
 
-	// Every job downloads into a folder of its own, removed in any case.
-	staging := filepath.Join(q.stagingRoot(), job.ID)
-	defer os.RemoveAll(staging)
-	if err := os.MkdirAll(staging, 0o755); err != nil {
-		return jobResult{err: internal(err, "staging folder")}
+// ripTo downloads a track of the source into folder (created here) and
+// returns the path of the file rip reports.
+func (q *Queue) ripTo(ctx context.Context, source, sourceTrackID string, effective int, folder string) (string, *apierr.Error) {
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return "", internal(err, "staging folder")
 	}
-	args := []string{"--quality", strconv.Itoa(effective), "--no-db", "--folder", staging, "id", source, "track", job.SourceTrackID}
+	args := []string{"--quality", strconv.Itoa(effective), "--no-db", "--folder", folder, "id", source, "track", sourceTrackID}
 	log.Printf("Executing rip: %v", args)
 
 	res, err := q.rip.run(ctx, q.rip.downloadTimeout, args...)
 	if err != nil {
 		if ctx.Err() != nil {
-			return jobResult{err: apierr.New(apierr.Internal, "Descarga cancelada.")}
+			return "", apierr.New(apierr.Internal, "Descarga cancelada.")
 		}
-		return jobResult{err: apierr.As(err)}
+		return "", apierr.As(err)
 	}
 	if res.ExitCode != 0 {
-		return jobResult{err: q.rip.ripFailure(source, res, "rip terminó con error.")}
+		return "", q.rip.ripFailure(source, res, "rip terminó con error.")
 	}
 	// rip can exit 0 without the JSON block when the track is not available;
 	// the output then explains why. The path is read from the raw output:
 	// redaction could alter it.
 	path, err := extractDownloadPath(res.Stdout)
 	if err != nil {
-		return jobResult{err: q.rip.ripFailure(source, res, "rip no devolvió el archivo descargado.")}
+		return "", q.rip.ripFailure(source, res, "rip no devolvió el archivo descargado.")
 	}
 	if ctx.Err() != nil {
-		return jobResult{err: apierr.New(apierr.Internal, "Descarga cancelada.")}
+		return "", apierr.New(apierr.Internal, "Descarga cancelada.")
+	}
+	return path, nil
+}
+
+func (q *Queue) download(ctx context.Context, job db.DownloadJob, user string) jobResult {
+	bg := context.Background()
+	source := job.Source
+
+	effective, aerr := q.prepare(ctx, source, int(job.Quality))
+	if aerr != nil {
+		return jobResult{err: aerr}
+	}
+
+	// Every job downloads into a folder of its own, removed in any case.
+	staging := filepath.Join(q.stagingRoot(), job.ID)
+	defer os.RemoveAll(staging)
+	path, aerr := q.ripTo(ctx, source, job.SourceTrackID, effective, staging)
+	if aerr != nil {
+		return jobResult{err: aerr}
 	}
 
 	_ = q.queries.SetDownloadJobStatus(bg, db.SetDownloadJobStatusParams{ID: job.ID, Status: "indexing", Now: q.Now().UTC()})
@@ -386,6 +413,7 @@ func (q *Queue) download(ctx context.Context, job db.DownloadJob, user string) j
 
 	trackID, err := q.indexer.IndexFile(bg, info, path, user)
 	var exists *TrackExistsError
+	fresh := false
 	switch {
 	case errors.As(err, &exists):
 		// Already in the library under that ISRC: drop the download, link that one.
@@ -400,11 +428,13 @@ func (q *Queue) download(ctx context.Context, job db.DownloadJob, user string) j
 			out.err = apierr.New(apierr.Internal, q.red.Text(err.Error()))
 			return out
 		}
+		fresh = true
 	}
 	if _, err := q.files.LinkExistingTrack(bg, trackID, user); err != nil {
 		out.err = apierr.New(apierr.Internal, q.red.Text(fmt.Sprintf("symlink error: %v", err)))
 		return out
 	}
+	q.noteQuality(trackID, fresh, effective, source, job.SourceTrackID)
 	out.trackID = trackID
 	return out
 }

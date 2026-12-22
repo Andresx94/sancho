@@ -163,6 +163,30 @@ func (s *Streamrip) deezerISRC(ctx context.Context, id string) string {
 	return t.ISRC
 }
 
+// deezerTrackByISRC asks the public Deezer API for the id of a track ("" if
+// it is not there or the API does not answer).
+func (s *Streamrip) deezerTrackByISRC(ctx context.Context, isrc string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.deezerAPI+"/track/isrc:"+url.PathEscape(isrc), nil)
+	if err != nil {
+		return ""
+	}
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var t struct {
+		ID flexID `json:"id"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&t) != nil {
+		return ""
+	}
+	return string(t.ID)
+}
+
 // Search looks tracks up in source ("" = default source). limit <= 0 leaves
 // rip's own default. Errors are *apierr.Error.
 func (s *Streamrip) Search(ctx context.Context, source, query string, limit int) ([]model.TrackResult, error) {

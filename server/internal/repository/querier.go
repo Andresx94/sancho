@@ -17,7 +17,10 @@ type Querier interface {
 	CountAlbumsByArtist(ctx context.Context, artistID int64) (int64, error)
 	CountDownloadJobsByStatus(ctx context.Context) ([]CountDownloadJobsByStatusRow, error)
 	CountQueuedDownloadJobsBySource(ctx context.Context) ([]CountQueuedDownloadJobsBySourceRow, error)
+	CountTracks(ctx context.Context) (int64, error)
+	CountTracksByQualityStatus(ctx context.Context, status string) (int64, error)
 	CountTracksInAlbum(ctx context.Context, albumID sql.NullInt64) (int64, error)
+	CountTracksWithoutQuality(ctx context.Context) (int64, error)
 	CountUsersForTrack(ctx context.Context, trackID sql.NullInt64) (int64, error)
 	DeleteAlbum(ctx context.Context, id int64) error
 	DeleteArtist(ctx context.Context, id int64) error
@@ -34,7 +37,11 @@ type Querier interface {
 	GetDownloadJob(ctx context.Context, id string) (DownloadJob, error)
 	GetFirstTrackByAlbumID(ctx context.Context, albumID sql.NullInt64) (Track, error)
 	GetLiveDownloadJob(ctx context.Context, arg GetLiveDownloadJobParams) (DownloadJob, error)
+	GetLiveUpgradeJobForTrack(ctx context.Context, trackID sql.NullInt64) (DownloadJob, error)
+	GetTrackByFilePath(ctx context.Context, filePath string) (Track, error)
 	GetTrackByID(ctx context.Context, id int64) (Track, error)
+	GetTrackQuality(ctx context.Context, trackID int64) (TrackQuality, error)
+	GetTrackWithQuality(ctx context.Context, id int64) (GetTrackWithQualityRow, error)
 	GetUserByUsername(ctx context.Context, username string) (User, error)
 	GetUserTrack(ctx context.Context, arg GetUserTrackParams) (UserTrack, error)
 	GetUsernameByID(ctx context.Context, id int64) (string, error)
@@ -50,8 +57,14 @@ type Querier interface {
 	ListISRCsOwnedByUser(ctx context.Context, arg ListISRCsOwnedByUserParams) ([]sql.NullString, error)
 	ListISRCsWithLiveJob(ctx context.Context, arg ListISRCsWithLiveJobParams) ([]string, error)
 	ListInterruptedDownloadJobs(ctx context.Context) ([]DownloadJob, error)
+	ListTrackIDsByQualityStatus(ctx context.Context, arg ListTrackIDsByQualityStatusParams) ([]int64, error)
+	ListTrackOwners(ctx context.Context, trackID sql.NullInt64) ([]ListTrackOwnersRow, error)
 	ListTracksByDate(ctx context.Context) ([]Track, error)
 	ListTracksByUsername(ctx context.Context, username string) ([]ListTracksByUsernameRow, error)
+	ListTracksForScan(ctx context.Context, arg ListTracksForScanParams) ([]ListTracksForScanRow, error)
+	ListTracksPage(ctx context.Context, arg ListTracksPageParams) ([]ListTracksPageRow, error)
+	ListTracksToCheckAvailable(ctx context.Context, arg ListTracksToCheckAvailableParams) ([]ListTracksToCheckAvailableRow, error)
+	ListTracksWithoutQuality(ctx context.Context, arg ListTracksWithoutQualityParams) ([]ListTracksWithoutQualityRow, error)
 	ListUserTracksPage(ctx context.Context, arg ListUserTracksPageParams) ([]ListUserTracksPageRow, error)
 	NextQueuedDownloadJob(ctx context.Context, arg NextQueuedDownloadJobParams) (DownloadJob, error)
 	NextRetryDownloadJob(ctx context.Context, now sql.NullTime) (DownloadJob, error)
@@ -60,12 +73,17 @@ type Querier interface {
 	SearchTracksByISRC(ctx context.Context, isrc sql.NullString) (Track, error)
 	SearchTracksByTitle(ctx context.Context, title sql.NullString) ([]Track, error)
 	SetDownloadJobStatus(ctx context.Context, arg SetDownloadJobStatusParams) error
+	SetTrackQualityMax(ctx context.Context, arg SetTrackQualityMaxParams) error
+	SetTrackQualitySource(ctx context.Context, arg SetTrackQualitySourceParams) error
 	StartDownloadJob(ctx context.Context, arg StartDownloadJobParams) (int64, error)
 	TrackExistsByISRC(ctx context.Context, isrc sql.NullString) (int64, error)
 	UpdateAlbumArtPath(ctx context.Context, arg UpdateAlbumArtPathParams) error
 	UpdateDownloadCompletion(ctx context.Context, arg UpdateDownloadCompletionParams) error
 	UpdateLastLogin(ctx context.Context, id int64) error
+	UpdateTrackFile(ctx context.Context, arg UpdateTrackFileParams) error
 	UpdateTrackFilePath(ctx context.Context, arg UpdateTrackFilePathParams) error
+	UpdateUserTrackSymlink(ctx context.Context, arg UpdateUserTrackSymlinkParams) error
+	UpsertTrackQuality(ctx context.Context, arg UpsertTrackQualityParams) error
 }
 
 var _ Querier = (*Queries)(nil)
