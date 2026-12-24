@@ -1,79 +1,79 @@
 # Sancho como servicio de API (`/api/v1`)
 
-Este documento explica qué agrega la API v1, cómo convive con la web de siempre, dónde está cada parte del código y cómo actualizar un Sancho en uso sin perder nada.
+Este documento explica quÃ© agrega la API v1, cÃ³mo convive con la web de siempre, dÃ³nde estÃ¡ cada parte del cÃ³digo y cÃ³mo actualizar un Sancho en uso sin perder nada.
 
-Los cambios llegan en 3 PRs encadenados. Cada uno agrega su sección a este documento:
+Los cambios llegan en 3 PRs encadenados. Cada uno agrega su secciÃ³n a este documento:
 
-| PR | Qué agrega | Migración |
+| PR | QuÃ© agrega | MigraciÃ³n |
 | --- | --- | --- |
-| 1. Base de la API | Cuentas y estado del plan, cambio de claves, errores claros, búsqueda en Qobuz o Deezer, clave de la API | Ninguna |
-| 2. Cola y biblioteca | Cola de descargas que sobrevive a reinicios, revisar qué canciones faltan, canciones por usuario | `0008` (tabla nueva) |
-| 3. Calidad | Calidad de cada archivo, revisión de la biblioteca, cambio seguro por una versión mejor | `0009` (tabla nueva) |
+| 1. Base de la API | Cuentas y estado del plan, cambio de claves, errores claros, bÃºsqueda en Qobuz o Deezer, clave de la API | Ninguna |
+| 2. Cola y biblioteca | Cola de descargas que sobrevive a reinicios, revisar quÃ© canciones faltan, canciones por usuario | `0008` (tabla nueva) |
+| 3. Calidad | Calidad de cada archivo, revisiÃ³n de la biblioteca, cambio seguro por una versiÃ³n mejor | `0009` (tabla nueva) |
 
-## Qué sigue igual y qué cambia
+## QuÃ© sigue igual y quÃ© cambia
 
-**La web de siempre sigue funcionando** (es la parte *legacy*). Con la configuración por defecto (`SANCHO_WEB=on` y sin `SANCHO_API_KEY`):
+**La web de siempre sigue funcionando** (es la parte *legacy*). Con la configuraciÃ³n por defecto (`SANCHO_WEB=on` y sin `SANCHO_API_KEY`):
 
 - La web se sirve igual, en las mismas rutas.
-- Las rutas viejas (`/api/search`, `/api/downloads`, `/api/downloads/:id/status`, `/api/tracks`, `/api/users/...`) responden con la misma forma. Solo suman un campo `code` cuando hay error, para saber qué pasó.
+- Las rutas viejas (`/api/search`, `/api/downloads`, `/api/downloads/:id/status`, `/api/tracks`, `/api/users/...`) responden con la misma forma. Solo suman un campo `code` cuando hay error, para saber quÃ© pasÃ³.
 - No hace falta ninguna clave nueva.
 
 **Lo nuevo vive aparte**, bajo `/api/v1`, con sus propios archivos (`*_v1.go`, `v1.go`). La web no usa esas rutas.
 
-**Lo que sí cambia por dentro**, aunque la web no lo note:
+**Lo que sÃ­ cambia por dentro**, aunque la web no lo note:
 
-| Antes | Ahora | Por qué |
+| Antes | Ahora | Por quÃ© |
 | --- | --- | --- |
-| Si `rip` fallaba, el error llegaba vacío (solo se leía stderr) | Se lee también stdout y el error se explica (`no_subscription`, `invalid_credentials`, ...) | Era la causa de que la búsqueda "no funcionara" sin decir nada |
-| Las descargas corrían en paralelo y su estado vivía en memoria | Desde el PR 2, pasan por la cola: una a la vez, guardadas en la base | Un reinicio ya no pierde descargas, y no se pide lo mismo dos veces a la cuenta |
-| El campo `quality` de la ruta vieja de descarga se usaba tal cual | Se acepta pero se ignora: siempre se pide FLAC (nivel 2), lo que la web siempre pidió | Evita que otro cliente cambie la calidad sin querer |
-| Las claves de Qobuz iban en el archivo de config | Se arma una config temporal para cada ejecución de `rip` y se borra después | Las claves nunca aparecen en la línea de comandos ni en los logs |
-| `config.template.toml` traía un `arl` de Deezer real | Vacío, y se llena con `DEEZER_ARL` | No publicar una cuenta |
+| Si `rip` fallaba, el error llegaba vacÃ­o (solo se leÃ­a stderr) | Se lee tambiÃ©n stdout y el error se explica (`no_subscription`, `invalid_credentials`, ...) | Era la causa de que la bÃºsqueda "no funcionara" sin decir nada |
+| Las descargas corrÃ­an en paralelo y su estado vivÃ­a en memoria | Desde el PR 2, pasan por la cola: una a la vez, guardadas en la base | Un reinicio ya no pierde descargas, y no se pide lo mismo dos veces a la cuenta |
+| El campo `quality` de la ruta vieja de descarga se usaba tal cual | Se acepta pero se ignora: siempre se pide FLAC (nivel 2), lo que la web siempre pidiÃ³ | Evita que otro cliente cambie la calidad sin querer |
+| Las claves de Qobuz iban en el archivo de config | Se arma una config temporal para cada ejecuciÃ³n de `rip` y se borra despuÃ©s | Las claves nunca aparecen en la lÃ­nea de comandos ni en los logs |
+| `config.template.toml` traÃ­a un `arl` de Deezer real | VacÃ­o, y se llena con `DEEZER_ARL` | No publicar una cuenta |
 | Al apagar, se cortaba todo | Apagado ordenado: termina las peticiones y la descarga en curso vuelve a la cola | Nada queda a medias |
 
 ## Variables nuevas
 
-| Variable | Por defecto | Para qué |
+| Variable | Por defecto | Para quÃ© |
 | --- | --- | --- |
 | `SANCHO_SOURCE` | `qobuz` | Fuente por defecto: `qobuz` o `deezer` |
 | `SANCHO_WEB` | `on` | `off` apaga la web, `/api/proxy` y `/api/index` |
-| `SANCHO_API_KEY` | vacía | Si está puesta, todo `/api` y `/library` pide `Authorization: Bearer <clave>`. **La web no la envía**: con clave, usar `SANCHO_WEB=off` |
-| `DEEZER_ARL` | vacía | Cookie `arl` de una cuenta de Deezer |
+| `SANCHO_API_KEY` | vacÃ­a | Si estÃ¡ puesta, todo `/api` y `/library` pide `Authorization: Bearer <clave>`. **La web no la envÃ­a**: con clave, usar `SANCHO_WEB=off` |
+| `DEEZER_ARL` | vacÃ­a | Cookie `arl` de una cuenta de Deezer |
 
-## Mapa del código
+## Mapa del cÃ³digo
 
 Solo hace falta leer lo que dice **leer**. Lo marcado como generado lo crea `sqlc` a partir de los `.sql`, y GitHub lo muestra colapsado (`.gitattributes`).
 
 ```
 server/
-├── cmd/sancho/main.go                arranque: arma los servicios, la cola y el apagado ordenado      leer
-├── internal/
-│   ├── config/config.go              lee y valida las variables de entorno                          leer
-│   ├── redact/                       borra claves de cualquier texto antes de mostrarlo o guardarlo  leer
-│   ├── apierr/                       códigos de error de la API y su estado HTTP                     leer
-│   ├── api/
-│   │   ├── routes.go                 todas las rutas: las viejas y /api/v1                           leer
-│   │   ├── middleware/apikey.go      revisa la clave de la API                                       leer
-│   │   └── controller/
-│   │       ├── music.go …            rutas viejas (solo pequeños cambios)                            leer
-│   │       ├── v1.go                 /api/v1: salud, cuentas, búsqueda
-│   │       ├── downloads_v1.go       /api/v1: descargas, cola, biblioteca                (PR 2)
-│   │       ├── tracks_v1.go          /api/v1: calidad, revisión y mejoras                (PR 3)
-│   │       └── openapi.yaml          documentación de la API, servida en /api/v1/openapi.yaml
-│   ├── model/v1.go                   formas de las respuestas de /api/v1
-│   ├── service/
-│   │   ├── rip.go, ripconfig.go      ejecuta `rip` con una config temporal y lee sus errores
-│   │   ├── account.go                estado de cada cuenta: puede descargar, plan, calidad máxima
-│   │   ├── credentials.go            guarda y prueba claves nuevas (credentials.json, permiso 600)
-│   │   ├── search.go                 búsqueda en Qobuz o Deezer
-│   │   ├── streamrip.go              puente entre las rutas viejas y lo nuevo
-│   │   ├── queue.go, worker.go       cola persistente y el único worker que descarga     (PR 2)
-│   │   ├── link.go, library_v1.go    enlazar canciones que ya existen y revisar listas   (PR 2)
-│   │   ├── quality*.go, scan.go      calidad de cada archivo y revisión de la biblioteca (PR 3)
-│   │   └── upgrade.go, swap.go       cambio seguro por una versión mejor                 (PR 3)
-│   └── repository/                   generado por sqlc                                   no leer
-├── database/queries/*.sql            consultas de las tablas nuevas                                  leer
-└── migrations/0008, 0009             solo agregan tablas, índices y un trigger                       leer
+â”œâ”€â”€ cmd/sancho/main.go                arranque: arma los servicios, la cola y el apagado ordenado      leer
+â”œâ”€â”€ internal/
+â”‚   â”œâ”€â”€ config/config.go              lee y valida las variables de entorno                          leer
+â”‚   â”œâ”€â”€ redact/                       borra claves de cualquier texto antes de mostrarlo o guardarlo  leer
+â”‚   â”œâ”€â”€ apierr/                       cÃ³digos de error de la API y su estado HTTP                     leer
+â”‚   â”œâ”€â”€ api/
+â”‚   â”‚   â”œâ”€â”€ routes.go                 todas las rutas: las viejas y /api/v1                           leer
+â”‚   â”‚   â”œâ”€â”€ middleware/apikey.go      revisa la clave de la API                                       leer
+â”‚   â”‚   â””â”€â”€ controller/
+â”‚   â”‚       â”œâ”€â”€ music.go â€¦            rutas viejas (solo pequeÃ±os cambios)                            leer
+â”‚   â”‚       â”œâ”€â”€ v1.go                 /api/v1: salud, cuentas, bÃºsqueda
+â”‚   â”‚       â”œâ”€â”€ downloads_v1.go       /api/v1: descargas, cola, biblioteca                (PR 2)
+â”‚   â”‚       â”œâ”€â”€ tracks_v1.go          /api/v1: calidad, revisiÃ³n y mejoras                (PR 3)
+â”‚   â”‚       â””â”€â”€ openapi.yaml          documentaciÃ³n de la API, servida en /api/v1/openapi.yaml
+â”‚   â”œâ”€â”€ model/v1.go                   formas de las respuestas de /api/v1
+â”‚   â”œâ”€â”€ service/
+â”‚   â”‚   â”œâ”€â”€ rip.go, ripconfig.go      ejecuta `rip` con una config temporal y lee sus errores
+â”‚   â”‚   â”œâ”€â”€ account.go                estado de cada cuenta: puede descargar, plan, calidad mÃ¡xima
+â”‚   â”‚   â”œâ”€â”€ credentials.go            guarda y prueba claves nuevas (credentials.json, permiso 600)
+â”‚   â”‚   â”œâ”€â”€ search.go                 bÃºsqueda en Qobuz o Deezer
+â”‚   â”‚   â”œâ”€â”€ streamrip.go              puente entre las rutas viejas y lo nuevo
+â”‚   â”‚   â”œâ”€â”€ queue.go, worker.go       cola persistente y el Ãºnico worker que descarga     (PR 2)
+â”‚   â”‚   â”œâ”€â”€ link.go, library_v1.go    enlazar canciones que ya existen y revisar listas   (PR 2)
+â”‚   â”‚   â”œâ”€â”€ quality*.go, scan.go      calidad de cada archivo y revisiÃ³n de la biblioteca (PR 3)
+â”‚   â”‚   â””â”€â”€ upgrade.go, swap.go       cambio seguro por una versiÃ³n mejor                 (PR 3)
+â”‚   â””â”€â”€ repository/                   generado por sqlc                                   no leer
+â”œâ”€â”€ database/queries/*.sql            consultas de las tablas nuevas                                  leer
+â””â”€â”€ migrations/0008, 0009             solo agregan tablas, Ã­ndices y un trigger                       leer
 ```
 
 Los archivos `*_test.go` son las pruebas. Corren solas en cada PR (`.github/workflows/test.yml`: `go vet` y `go test`).
@@ -95,11 +95,11 @@ flowchart LR
     RIP -->|errores| E[apierr + redact]
 ```
 
-| Ruta | Qué hace |
+| Ruta | QuÃ© hace |
 | --- | --- |
 | `GET /api/v1/health` | Responde siempre, sin clave |
-| `GET /api/v1/openapi.yaml` | La documentación completa |
-| `GET /api/v1/accounts` | Por fuente: `can_download`, plan, calidad máxima y estado. `unavailable` quiere decir que el servicio no respondió, no que la clave esté mal |
+| `GET /api/v1/openapi.yaml` | La documentaciÃ³n completa |
+| `GET /api/v1/accounts` | Por fuente: `can_download`, plan, calidad mÃ¡xima y estado. `unavailable` quiere decir que el servicio no respondiÃ³, no que la clave estÃ© mal |
 | `PUT /api/v1/accounts/{source}/credentials` | Cambia la clave sin reiniciar. Primero la prueba y solo la guarda si funciona |
 | `DELETE /api/v1/accounts/{source}/credentials` | Vuelve a la clave del entorno |
 | `GET /api/v1/search?q=` | Busca en la fuente por defecto o en `source=` |
@@ -121,22 +121,48 @@ flowchart LR
 
 - **Cola persistente** (`0008`, tabla `download_job`): cada descarga queda guardada. Un solo worker baja una a la vez en su propia carpeta temporal (`/sancho/.staging/<id>`). Si Sancho se reinicia, retoma lo pendiente.
 - **Reintentos:** hasta 3 veces, esperando 30 s y luego 2 min. Si falla la cuenta (plan vencido, clave mala), la fuente se pausa en lugar de gastar intentos.
-- **No descargar dos veces:** si la canción ya está en la biblioteca, solo se crea el enlace del usuario, con el mismo formato de enlace que ya usaba `file_manager.go`.
+- **No descargar dos veces:** si la canciÃ³n ya estÃ¡ en la biblioteca, solo se crea el enlace del usuario, con el mismo formato de enlace que ya usaba `file_manager.go`.
 - La ruta vieja de descarga usa esta misma cola. El id que devuelve es el id del trabajo, y `/api/downloads/:id/status` lo sigue leyendo igual.
 
-| Ruta | Qué hace |
+| Ruta | QuÃ© hace |
 | --- | --- |
-| `POST /api/v1/downloads` | Encola una o varias canciones para un usuario. Dice qué hará con cada una: `download`, `link` o `noop` |
+| `POST /api/v1/downloads` | Encola una o varias canciones para un usuario. Dice quÃ© harÃ¡ con cada una: `download`, `link` o `noop` |
 | `GET /api/v1/downloads` | Lista trabajos (filtros: `user`, `status`, `batch_id`) |
 | `GET /api/v1/downloads/{id}` | Estado de un trabajo |
 | `POST /api/v1/downloads/{id}/retry`, `DELETE /api/v1/downloads/{id}` | Reintentar o cancelar |
 | `GET /api/v1/queue` | Resumen de la cola y fuentes pausadas |
 | `POST /api/v1/library/check` | Por ISRC: `owned` (el usuario la tiene), `in_library` (la tiene otro), `queued` o `missing` |
-| `GET /api/v1/users/{user}/tracks` | Canciones de un usuario, por páginas |
+| `GET /api/v1/users/{user}/tracks` | Canciones de un usuario, por pÃ¡ginas |
 
-La migración `0008` solo agrega la tabla y sus índices. Ya acepta la acción `upgrade` que usa el PR 3, para que la migración no cambie después de aplicarse.
+La migraciÃ³n `0008` solo agrega la tabla y sus Ã­ndices. Ya acepta la acciÃ³n `upgrade` que usa el PR 3, para que la migraciÃ³n no cambie despuÃ©s de aplicarse.
 
-## Cómo probarlo a mano
+## PR 3: calidad de cada archivo
+
+Cada canciÃ³n guarda su calidad (`0009`, tabla `track_quality`), leÃ­da de la cabecera del archivo:
+
+| Nivel | QuÃ© es |
+| --- | --- |
+| 0 | Con pÃ©rdida, menos de 320 kbps |
+| 1 | Con pÃ©rdida, 320 kbps (lo mÃ¡ximo de Deezer Premium) |
+| 2 | FLAC 16 bits hasta 48 kHz (calidad de CD) |
+| 3 | FLAC hasta 96 kHz |
+| 4 | FLAC de mÃ¡s de 96 kHz |
+
+- El nivel buscado es como mÃ­nimo 2 (sin pÃ©rdida). Un MP3 que bajÃ³ asÃ­ por el plan de la cuenta queda en estado `below`, para mejorarlo cuando haya una cuenta que dÃ© mÃ¡s.
+- **Al arrancar** se leen las cabeceras de los archivos que todavÃ­a no tienen calidad. Solo lee: no mueve ni cambia nada.
+- **Mejorar un archivo** (`upgrade.go`, `swap.go`): se baja la versiÃ³n nueva a la carpeta temporal y se revisa que sea la misma canciÃ³n (ISRC y duraciÃ³n) y que de verdad sea mejor. DespuÃ©s se cambia el archivo dejando el viejo como respaldo (`.sancho-old`) hasta que la base queda actualizada, en una sola transacciÃ³n. Si Sancho se corta a mitad, al arrancar deja todo como estaba. Los enlaces de los usuarios no cambian.
+
+| Ruta | QuÃ© hace |
+| --- | --- |
+| `GET /api/v1/tracks` | Canciones con su calidad (filtros: `user`, `isrc`, `quality_status`) |
+| `GET /api/v1/tracks/{id}` | Una canciÃ³n con su calidad |
+| `POST /api/v1/tracks/scan`, `GET /api/v1/tracks/scan` | Revisa toda la biblioteca y muestra el avance |
+| `POST /api/v1/tracks/{id}/upgrade` | Encola la mejora de una canciÃ³n |
+| `POST /api/v1/upgrades` | Encola la mejora de todas las que estÃ©n en `below` |
+
+La migraciÃ³n `0009` solo agrega la tabla, un Ã­ndice y un trigger que borra la fila cuando se borra su canciÃ³n.
+
+## CÃ³mo probarlo a mano
 
 Con el contenedor levantado (cambia `5400` si usas otro puerto):
 
@@ -145,25 +171,29 @@ K="Authorization: Bearer $SANCHO_API_KEY"   # si no usas clave, no pongas -H "$K
 curl http://localhost:5400/api/v1/health
 curl -H "$K" http://localhost:5400/api/v1/accounts
 curl -H "$K" "http://localhost:5400/api/v1/search?q=daft+punk&limit=3"
-# PR 2: encolar una canción (id e isrc salen de la búsqueda) y ver la cola
+# PR 2: encolar una canciÃ³n (id e isrc salen de la bÃºsqueda) y ver la cola
 curl -H "$K" -H "Content-Type: application/json" \
   -d '{"user":"andres","items":[{"id":"<id>","isrc":"<isrc>"}]}' http://localhost:5400/api/v1/downloads
 curl -H "$K" http://localhost:5400/api/v1/queue
 curl -H "$K" -H "Content-Type: application/json" \
   -d '{"user":"andres","isrcs":["<isrc>"]}' http://localhost:5400/api/v1/library/check
+# PR 3: revisar la biblioteca y ver las canciones que se pueden mejorar
+curl -H "$K" -X POST http://localhost:5400/api/v1/tracks/scan
+curl -H "$K" http://localhost:5400/api/v1/tracks/scan
+curl -H "$K" "http://localhost:5400/api/v1/tracks?quality_status=below"
 ```
 
-Y en el navegador, la web de siempre en `http://localhost:5400`: buscar y descargar una canción como antes.
+Y en el navegador, la web de siempre en `http://localhost:5400`: buscar y descargar una canciÃ³n como antes.
 
 ## Antes de actualizar un Sancho en uso
 
-1. **Respaldar la base.** Es lo único que cambia de forma: las migraciones agregan tablas, y una imagen vieja no arranca con una base nueva. Copia en caliente, sin parar Sancho:
+1. **Respaldar la base.** Es lo Ãºnico que cambia de forma: las migraciones agregan tablas, y una imagen vieja no arranca con una base nueva. Copia en caliente, sin parar Sancho:
 
    ```bash
    sqlite3 /ruta/a/data/database.sancho ".backup '/ruta/respaldo/database-$(date +%F).sancho'"
    ```
 
-2. **Respaldar la música (recomendado).** Sancho no borra ni mueve archivos al actualizar; solo los lee para saber su calidad. Aun así, una copia de la carpeta de música protege también a Jellyfin, que lee la misma carpeta:
+2. **Respaldar la mÃºsica (recomendado).** Sancho no borra ni mueve archivos al actualizar; solo los lee para saber su calidad. Aun asÃ­, una copia de la carpeta de mÃºsica protege tambiÃ©n a Jellyfin, que lee la misma carpeta:
 
    ```bash
    rsync -a /ruta/a/music/ /ruta/respaldo/music/
@@ -172,23 +202,23 @@ Y en el navegador, la web de siempre en `http://localhost:5400`: buscar y descar
 3. **Anotar la imagen actual** (`docker inspect sancho --format '{{.Image}}'`) para poder volver.
 4. **No descargar con dos Sanchos a la vez** con la misma cuenta.
 
-## Logs: cómo saber si algo falló
+## Logs: cÃ³mo saber si algo fallÃ³
 
 ```bash
 docker logs -f sancho                       # todo
-docker logs sancho 2>&1 | grep "rip failed" # descargas o búsquedas que fallaron, con su código
+docker logs sancho 2>&1 | grep "rip failed" # descargas o bÃºsquedas que fallaron, con su cÃ³digo
 docker logs sancho 2>&1 | grep -i error     # cualquier otro error, incluido el de migraciones al arrancar
 ```
 
-Las claves nunca salen en los logs: `redact` las borra antes. Además:
+Las claves nunca salen en los logs: `redact` las borra antes. AdemÃ¡s:
 
-- `GET /api/v1/accounts` muestra si la cuenta dejó de servir (plan vencido, clave mala o servicio caído).
+- `GET /api/v1/accounts` muestra si la cuenta dejÃ³ de servir (plan vencido, clave mala o servicio caÃ­do).
 - Desde el PR 2, `GET /api/v1/downloads?status=failed` lista las descargas fallidas con su error.
 
-## Cómo volver atrás
+## CÃ³mo volver atrÃ¡s
 
 1. Parar el contenedor nuevo.
 2. Restaurar la base del paso 1 (la imagen vieja no reconoce las migraciones nuevas y no arranca con la base nueva).
 3. Levantar la imagen anotada en el paso 3.
 
-La música no hace falta restaurarla, salvo que se haya usado la mejora de calidad del PR 3.
+La mÃºsica no hace falta restaurarla, salvo que se haya usado la mejora de calidad del PR 3.
