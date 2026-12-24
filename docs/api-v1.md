@@ -106,6 +106,36 @@ flowchart LR
 
 Todos los errores de `/api/v1` tienen la forma `{"error":{"code":"no_subscription","message":"..."}}`.
 
+## PR 2: cola y biblioteca
+
+```mermaid
+flowchart LR
+    D[POST /api/v1/downloads<br/>o ruta vieja] --> Q[queue.go<br/>tabla download_job]
+    Q -->|ya existe| L[link.go: enlace del usuario]
+    Q -->|falta| W[worker.go: uno a la vez]
+    W --> T[carpeta temporal .staging/id]
+    T --> RIP[rip]
+    RIP --> I[indexer: base y biblioteca]
+    I --> L
+```
+
+- **Cola persistente** (`0008`, tabla `download_job`): cada descarga queda guardada. Un solo worker baja una a la vez en su propia carpeta temporal (`/sancho/.staging/<id>`). Si Sancho se reinicia, retoma lo pendiente.
+- **Reintentos:** hasta 3 veces, esperando 30 s y luego 2 min. Si falla la cuenta (plan vencido, clave mala), la fuente se pausa en lugar de gastar intentos.
+- **No descargar dos veces:** si la canción ya está en la biblioteca, solo se crea el enlace del usuario, con el mismo formato de enlace que ya usaba `file_manager.go`.
+- La ruta vieja de descarga usa esta misma cola. El id que devuelve es el id del trabajo, y `/api/downloads/:id/status` lo sigue leyendo igual.
+
+| Ruta | Qué hace |
+| --- | --- |
+| `POST /api/v1/downloads` | Encola una o varias canciones para un usuario. Dice qué hará con cada una: `download`, `link` o `noop` |
+| `GET /api/v1/downloads` | Lista trabajos (filtros: `user`, `status`, `batch_id`) |
+| `GET /api/v1/downloads/{id}` | Estado de un trabajo |
+| `POST /api/v1/downloads/{id}/retry`, `DELETE /api/v1/downloads/{id}` | Reintentar o cancelar |
+| `GET /api/v1/queue` | Resumen de la cola y fuentes pausadas |
+| `POST /api/v1/library/check` | Por ISRC: `owned` (el usuario la tiene), `in_library` (la tiene otro), `queued` o `missing` |
+| `GET /api/v1/users/{user}/tracks` | Canciones de un usuario, por páginas |
+
+La migración `0008` solo agrega la tabla y sus índices. Ya acepta la acción `upgrade` que usa el PR 3, para que la migración no cambie después de aplicarse.
+
 ## Cómo probarlo a mano
 
 Con el contenedor levantado (cambia `5400` si usas otro puerto):
@@ -115,6 +145,12 @@ K="Authorization: Bearer $SANCHO_API_KEY"   # si no usas clave, no pongas -H "$K
 curl http://localhost:5400/api/v1/health
 curl -H "$K" http://localhost:5400/api/v1/accounts
 curl -H "$K" "http://localhost:5400/api/v1/search?q=daft+punk&limit=3"
+# PR 2: encolar una canción (id e isrc salen de la búsqueda) y ver la cola
+curl -H "$K" -H "Content-Type: application/json" \
+  -d '{"user":"andres","items":[{"id":"<id>","isrc":"<isrc>"}]}' http://localhost:5400/api/v1/downloads
+curl -H "$K" http://localhost:5400/api/v1/queue
+curl -H "$K" -H "Content-Type: application/json" \
+  -d '{"user":"andres","isrcs":["<isrc>"]}' http://localhost:5400/api/v1/library/check
 ```
 
 Y en el navegador, la web de siempre en `http://localhost:5400`: buscar y descargar una canción como antes.
