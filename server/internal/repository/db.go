@@ -54,6 +54,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteUserTrackStmt, err = db.PrepareContext(ctx, deleteUserTrack); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteUserTrack: %w", err)
 	}
+	if q.filterTracksStmt, err = db.PrepareContext(ctx, filterTracks); err != nil {
+		return nil, fmt.Errorf("error preparing query FilterTracks: %w", err)
+	}
 	if q.getAlbumByDeezerIDStmt, err = db.PrepareContext(ctx, getAlbumByDeezerID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetAlbumByDeezerID: %w", err)
 	}
@@ -185,6 +188,11 @@ func (q *Queries) Close() error {
 	if q.deleteUserTrackStmt != nil {
 		if cerr := q.deleteUserTrackStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteUserTrackStmt: %w", cerr)
+		}
+	}
+	if q.filterTracksStmt != nil {
+		if cerr := q.filterTracksStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing filterTracksStmt: %w", cerr)
 		}
 	}
 	if q.getAlbumByDeezerIDStmt != nil {
@@ -366,6 +374,7 @@ type Queries struct {
 	deleteArtistStmt                         *sql.Stmt
 	deleteTrackStmt                          *sql.Stmt
 	deleteUserTrackStmt                      *sql.Stmt
+	filterTracksStmt                         *sql.Stmt
 	getAlbumByDeezerIDStmt                   *sql.Stmt
 	getAlbumByNormalizedTitleAndArtistStmt   *sql.Stmt
 	getAlbumByTrackIDStmt                    *sql.Stmt
@@ -408,6 +417,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		deleteArtistStmt:                         q.deleteArtistStmt,
 		deleteTrackStmt:                          q.deleteTrackStmt,
 		deleteUserTrackStmt:                      q.deleteUserTrackStmt,
+		filterTracksStmt:                         q.filterTracksStmt,
 		getAlbumByDeezerIDStmt:                   q.getAlbumByDeezerIDStmt,
 		getAlbumByNormalizedTitleAndArtistStmt:   q.getAlbumByNormalizedTitleAndArtistStmt,
 		getAlbumByTrackIDStmt:                    q.getAlbumByTrackIDStmt,

@@ -74,8 +74,42 @@ func (h *LibraryHandler) IndexFolder(c *gin.Context) {
 }
 
 func (h *LibraryHandler) GetTracks(c *gin.Context) {
+	user, artist, album := c.Query("user"), c.Query("artist"), c.Query("album")
+	below := c.Query("quality_below")
+	if user+artist+album+below != "" {
+		h.filterTracks(c, user, artist, album, below)
+		return
+	}
+
 	tracks, err := h.queries.ListTracksByDate(c.Request.Context())
 	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while getting the tracks"})
+		return
+	}
+	c.JSON(http.StatusOK, tracks)
+}
+
+func (h *LibraryHandler) filterTracks(c *gin.Context, user, artist, album, below string) {
+	optional := func(s string) sql.NullString {
+		return sql.NullString{String: s, Valid: s != ""}
+	}
+	params := db.FilterTracksParams{
+		Username: optional(user),
+		Artist:   optional(artist),
+		Album:    optional(album),
+	}
+	if below != "" {
+		level, err := strconv.ParseInt(below, 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "quality_below must be a number"})
+			return
+		}
+		params.QualityBelow = sql.NullInt64{Int64: level, Valid: true}
+	}
+
+	tracks, err := h.queries.FilterTracks(c.Request.Context(), params)
+	if err != nil {
+		log.Printf("Error filtering tracks: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while getting the tracks"})
 		return
 	}

@@ -20,6 +20,8 @@ type Querier interface {
 	DeleteArtist(ctx context.Context, id int64) error
 	DeleteTrack(ctx context.Context, id int64) error
 	DeleteUserTrack(ctx context.Context, arg DeleteUserTrackParams) error
+	// Same quality rule as ListTracksByUsername
+	FilterTracks(ctx context.Context, arg FilterTracksParams) ([]FilterTracksRow, error)
 	GetAlbumByDeezerID(ctx context.Context, deezerID sql.NullString) (Album, error)
 	GetAlbumByNormalizedTitleAndArtist(ctx context.Context, arg GetAlbumByNormalizedTitleAndArtistParams) (Album, error)
 	GetAlbumByTrackID(ctx context.Context, trackID int64) (Album, error)
