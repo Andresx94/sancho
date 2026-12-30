@@ -148,7 +148,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 	ctx = context.Background()
 	go func() {
 		if err := cmd.Wait(); err != nil {
-			errMsg := fmt.Sprintf("rip error: %v\n%s", err, stderr.String())
+			errMsg := fmt.Sprintf("rip error: %v\n%s", err, ripOutput(&stdout, &stderr))
 			s.tracker.SetError(downloadID, errMsg)
 			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
 			return
@@ -199,6 +199,15 @@ func (s *Streamrip) GetDownloadStatus(id string) (model.DownloadStatus, string) 
 	return s.tracker.Get(id)
 }
 
+// ripOutput returns the tail of rip's output; some errors (IneligibleError) go to stdout.
+func ripOutput(stdout, stderr *bytes.Buffer) string {
+	out := strings.TrimSpace(stdout.String() + "\n" + stderr.String())
+	if len(out) > 1000 {
+		out = out[len(out)-1000:]
+	}
+	return out
+}
+
 func extractDownloadPath(output string) (string, error) {
 	start := strings.Index(output, "---BEGIN JSON---")
 	end := strings.Index(output, "---END JSON---")
@@ -240,7 +249,7 @@ func (s *Streamrip) SearchSong(source, mediaType, query string) ([]model.Streamr
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("error executing search: %v\nstderr: %s", err, stderr.String())
+		return nil, fmt.Errorf("error executing search: %v\n%s", err, ripOutput(&stdout, &stderr))
 	}
 
 	// Parsear el output JSON
