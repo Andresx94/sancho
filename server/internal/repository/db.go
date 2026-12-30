@@ -117,6 +117,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.listTracksByUsernameStmt, err = db.PrepareContext(ctx, listTracksByUsername); err != nil {
 		return nil, fmt.Errorf("error preparing query ListTracksByUsername: %w", err)
 	}
+	if q.listUsersForTrackStmt, err = db.PrepareContext(ctx, listUsersForTrack); err != nil {
+		return nil, fmt.Errorf("error preparing query ListUsersForTrack: %w", err)
+	}
 	if q.searchTracksByISRCStmt, err = db.PrepareContext(ctx, searchTracksByISRC); err != nil {
 		return nil, fmt.Errorf("error preparing query SearchTracksByISRC: %w", err)
 	}
@@ -134,6 +137,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.updateLastLoginStmt, err = db.PrepareContext(ctx, updateLastLogin); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateLastLogin: %w", err)
+	}
+	if q.updateSymlinkPathStmt, err = db.PrepareContext(ctx, updateSymlinkPath); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateSymlinkPath: %w", err)
+	}
+	if q.updateTrackFileStmt, err = db.PrepareContext(ctx, updateTrackFile); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateTrackFile: %w", err)
 	}
 	if q.updateTrackFilePathStmt, err = db.PrepareContext(ctx, updateTrackFilePath); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateTrackFilePath: %w", err)
@@ -298,6 +307,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing listTracksByUsernameStmt: %w", cerr)
 		}
 	}
+	if q.listUsersForTrackStmt != nil {
+		if cerr := q.listUsersForTrackStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listUsersForTrackStmt: %w", cerr)
+		}
+	}
 	if q.searchTracksByISRCStmt != nil {
 		if cerr := q.searchTracksByISRCStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing searchTracksByISRCStmt: %w", cerr)
@@ -326,6 +340,16 @@ func (q *Queries) Close() error {
 	if q.updateLastLoginStmt != nil {
 		if cerr := q.updateLastLoginStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateLastLoginStmt: %w", cerr)
+		}
+	}
+	if q.updateSymlinkPathStmt != nil {
+		if cerr := q.updateSymlinkPathStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateSymlinkPathStmt: %w", cerr)
+		}
+	}
+	if q.updateTrackFileStmt != nil {
+		if cerr := q.updateTrackFileStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateTrackFileStmt: %w", cerr)
 		}
 	}
 	if q.updateTrackFilePathStmt != nil {
@@ -403,12 +427,15 @@ type Queries struct {
 	listDownloadHistoryStmt                  *sql.Stmt
 	listTracksByDateStmt                     *sql.Stmt
 	listTracksByUsernameStmt                 *sql.Stmt
+	listUsersForTrackStmt                    *sql.Stmt
 	searchTracksByISRCStmt                   *sql.Stmt
 	searchTracksByTitleStmt                  *sql.Stmt
 	trackExistsByISRCStmt                    *sql.Stmt
 	updateAlbumArtPathStmt                   *sql.Stmt
 	updateDownloadCompletionStmt             *sql.Stmt
 	updateLastLoginStmt                      *sql.Stmt
+	updateSymlinkPathStmt                    *sql.Stmt
+	updateTrackFileStmt                      *sql.Stmt
 	updateTrackFilePathStmt                  *sql.Stmt
 }
 
@@ -447,12 +474,15 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listDownloadHistoryStmt:                  q.listDownloadHistoryStmt,
 		listTracksByDateStmt:                     q.listTracksByDateStmt,
 		listTracksByUsernameStmt:                 q.listTracksByUsernameStmt,
+		listUsersForTrackStmt:                    q.listUsersForTrackStmt,
 		searchTracksByISRCStmt:                   q.searchTracksByISRCStmt,
 		searchTracksByTitleStmt:                  q.searchTracksByTitleStmt,
 		trackExistsByISRCStmt:                    q.trackExistsByISRCStmt,
 		updateAlbumArtPathStmt:                   q.updateAlbumArtPathStmt,
 		updateDownloadCompletionStmt:             q.updateDownloadCompletionStmt,
 		updateLastLoginStmt:                      q.updateLastLoginStmt,
+		updateSymlinkPathStmt:                    q.updateSymlinkPathStmt,
+		updateTrackFileStmt:                      q.updateTrackFileStmt,
 		updateTrackFilePathStmt:                  q.updateTrackFilePathStmt,
 	}
 }

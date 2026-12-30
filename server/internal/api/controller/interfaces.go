@@ -12,6 +12,7 @@ type Streamrip interface {
 	SearchSong(source, mediaType, query string) ([]model.StreamripSearchResult, error)
 	GetDownloadStatus(downloadID string) (model.DownloadStatus, string)
 	GetDeezerTrackSample(isrc string) (sampleUrl string, err error)
+	UpgradeTrack(ctx context.Context, trackID int64, songID, source string) (string, error)
 }
 
 type Indexer interface {

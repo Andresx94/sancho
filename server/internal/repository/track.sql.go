@@ -422,6 +422,34 @@ func (q *Queries) TrackExistsByISRC(ctx context.Context, isrc sql.NullString) (i
 	return column_1, err
 }
 
+const updateTrackFile = `-- name: UpdateTrackFile :exec
+UPDATE track
+SET file_path = ?1, sample_rate = ?2,
+  bitrate = ?3, channels = ?4, file_size = ?5
+WHERE id = ?6
+`
+
+type UpdateTrackFileParams struct {
+	FilePath   string        `json:"file_path"`
+	SampleRate sql.NullInt64 `json:"sample_rate"`
+	Bitrate    sql.NullInt64 `json:"bitrate"`
+	Channels   sql.NullInt64 `json:"channels"`
+	FileSize   sql.NullInt64 `json:"file_size"`
+	TrackID    int64         `json:"track_id"`
+}
+
+func (q *Queries) UpdateTrackFile(ctx context.Context, arg UpdateTrackFileParams) error {
+	_, err := q.exec(ctx, q.updateTrackFileStmt, updateTrackFile,
+		arg.FilePath,
+		arg.SampleRate,
+		arg.Bitrate,
+		arg.Channels,
+		arg.FileSize,
+		arg.TrackID,
+	)
+	return err
+}
+
 const updateTrackFilePath = `-- name: UpdateTrackFilePath :exec
 UPDATE track
 SET file_path = ?1

@@ -17,6 +17,7 @@ type MusicHandler interface {
 	GetSource(c *gin.Context)
 	SetSource(c *gin.Context)
 	SetCredentials(c *gin.Context)
+	UpgradeTrack(c *gin.Context)
 }
 type LibraryHandler interface {
 	IndexFolder(c *gin.Context)
@@ -53,6 +54,7 @@ func RegisterRoutes(router *gin.Engine, p ProxyHandler, m MusicHandler, l Librar
 		api.GET("/source", m.GetSource)
 		api.PUT("/source", m.SetSource)
 		api.PUT("/credentials", m.SetCredentials)
+		api.POST("/tracks/:trackId/upgrade", m.UpgradeTrack)
 
 		api.POST("/index", l.IndexFolder)
 		api.GET("/tracks", l.GetTracks)

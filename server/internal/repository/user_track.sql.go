@@ -164,3 +164,55 @@ func (q *Queries) ListTracksByUsername(ctx context.Context, username string) ([]
 	}
 	return items, nil
 }
+
+const listUsersForTrack = `-- name: ListUsersForTrack :many
+SELECT u.id, u.username
+FROM user_track AS ut
+JOIN "user" AS u ON ut.user_id = u.id
+WHERE ut.track_id = ?1
+`
+
+type ListUsersForTrackRow struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+}
+
+func (q *Queries) ListUsersForTrack(ctx context.Context, trackID sql.NullInt64) ([]ListUsersForTrackRow, error) {
+	rows, err := q.query(ctx, q.listUsersForTrackStmt, listUsersForTrack, trackID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUsersForTrackRow{}
+	for rows.Next() {
+		var i ListUsersForTrackRow
+		if err := rows.Scan(&i.ID, &i.Username); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateSymlinkPath = `-- name: UpdateSymlinkPath :exec
+UPDATE user_track
+SET symlink_path = ?1
+WHERE user_id = ?2 AND track_id = ?3
+`
+
+type UpdateSymlinkPathParams struct {
+	SymlinkPath string        `json:"symlink_path"`
+	UserID      sql.NullInt64 `json:"user_id"`
+	TrackID     sql.NullInt64 `json:"track_id"`
+}
+
+func (q *Queries) UpdateSymlinkPath(ctx context.Context, arg UpdateSymlinkPathParams) error {
+	_, err := q.exec(ctx, q.updateSymlinkPathStmt, updateSymlinkPath, arg.SymlinkPath, arg.UserID, arg.TrackID)
+	return err
+}

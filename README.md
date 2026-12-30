@@ -54,7 +54,16 @@ docker run -d -p 5400:5400 \
 | `GET /api/tracks?user=&artist=&album=&quality_below=` | Filter tracks (all optional) |
 | `POST /api/library/check` | `{"user":"andres","isrcs":["..."]}`: `owned`, `in_library` or `missing` (max 500) |
 | `GET /api/downloads?user=&status=&limit=` | Download history, newest first (limit 50, max 500) |
+| `GET /api/source`, `PUT /api/source` | Read or change the default source: `{"source":"deezer"}` |
+| `PUT /api/credentials` | `{"source":"qobuz","user_id":"..","token":".."}` or `{"source":"deezer","arl":".."}` |
+| `POST /api/tracks/:id/upgrade` | `{"id":"<search id>","source":"qobuz"}`: replace the file if the quality is better |
 
 Quality levels: 4 FLAC >96kHz, 3 FLAC >48kHz, 2 other FLAC, 1 lossy >=320kbps, 0 lower lossy.
 
-Environment variables: `SANCHO_SOURCE` (`qobuz` by default, or `deezer`), `DEEZER_ARL`.
+Environment variables: `SANCHO_SOURCE` (`qobuz` by default, or `deezer`), `DEEZER_ARL`, `SANCHO_API_KEY`.
+
+With `SANCHO_API_KEY` set, every `/api` route needs `X-API-Key: <key>` or `Authorization: Bearer <key>` (the web UI does not send it).
+
+Changes made with `PUT /api/source` and `PUT /api/credentials` last until the container restarts.
+
+Downloads run one at a time.

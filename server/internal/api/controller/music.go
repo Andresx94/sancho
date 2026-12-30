@@ -1,8 +1,11 @@
 package controller
 
 import (
+	"database/sql"
+	"errors"
 	"log"
 	"net/http"
+	"strconv"
 
 	"github.com/alejandro-bustamante/sancho/server/internal/config"
 	"github.com/alejandro-bustamante/sancho/server/internal/model"
@@ -94,6 +97,42 @@ func (h *MusicHandler) DownloadSingleTrack(c *gin.Context) {
 			"error": "Unknown action returned by the server.",
 		})
 	}
+}
+
+type UpgradeRequest struct {
+	ID     string `json:"id" binding:"required"` // id from /api/search
+	Source string `json:"source"`
+}
+
+// UpgradeTrack replaces a track's file with a better quality one
+func (h *MusicHandler) UpgradeTrack(c *gin.Context) {
+	trackID, err := strconv.ParseInt(c.Param("trackId"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid track ID"})
+		return
+	}
+	var req UpgradeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request", "details": err.Error()})
+		return
+	}
+	source, ok := pickSource(req.Source)
+	if !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "source must be qobuz or deezer"})
+		return
+	}
+
+	downloadID, err := h.streamripService.UpgradeTrack(c.Request.Context(), trackID, req.ID, source)
+	if errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "track not found"})
+		return
+	}
+	if err != nil {
+		log.Printf("Error starting upgrade: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start upgrade"})
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"downloadId": downloadID, "status": "downloading"})
 }
 
 func (h *MusicHandler) SearchTracksByTitle(c *gin.Context) {

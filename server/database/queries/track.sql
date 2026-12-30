@@ -93,3 +93,9 @@ SELECT * FROM filtered
 WHERE CAST(sqlc.narg('quality_below') AS INTEGER) IS NULL
   OR quality < CAST(sqlc.narg('quality_below') AS INTEGER)
 ORDER BY artist, album, title;
+
+-- name: UpdateTrackFile :exec
+UPDATE track
+SET file_path = sqlc.arg('file_path'), sample_rate = sqlc.arg('sample_rate'),
+  bitrate = sqlc.arg('bitrate'), channels = sqlc.arg('channels'), file_size = sqlc.arg('file_size')
+WHERE id = sqlc.arg('track_id');

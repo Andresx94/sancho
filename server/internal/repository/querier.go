@@ -42,12 +42,15 @@ type Querier interface {
 	ListDownloadHistory(ctx context.Context, arg ListDownloadHistoryParams) ([]ListDownloadHistoryRow, error)
 	ListTracksByDate(ctx context.Context) ([]Track, error)
 	ListTracksByUsername(ctx context.Context, username string) ([]ListTracksByUsernameRow, error)
+	ListUsersForTrack(ctx context.Context, trackID sql.NullInt64) ([]ListUsersForTrackRow, error)
 	SearchTracksByISRC(ctx context.Context, isrc sql.NullString) (Track, error)
 	SearchTracksByTitle(ctx context.Context, title sql.NullString) ([]Track, error)
 	TrackExistsByISRC(ctx context.Context, isrc sql.NullString) (int64, error)
 	UpdateAlbumArtPath(ctx context.Context, arg UpdateAlbumArtPathParams) error
 	UpdateDownloadCompletion(ctx context.Context, arg UpdateDownloadCompletionParams) error
 	UpdateLastLogin(ctx context.Context, id int64) error
+	UpdateSymlinkPath(ctx context.Context, arg UpdateSymlinkPathParams) error
+	UpdateTrackFile(ctx context.Context, arg UpdateTrackFileParams) error
 	UpdateTrackFilePath(ctx context.Context, arg UpdateTrackFilePathParams) error
 }
 
