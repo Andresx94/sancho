@@ -2,6 +2,7 @@ package api
 
 import (
 	mdw "github.com/alejandro-bustamante/sancho/server/internal/api/middleware"
+	"github.com/alejandro-bustamante/sancho/server/internal/config"
 	"github.com/gin-gonic/gin"
 )
 
@@ -37,7 +38,7 @@ type UserHandler interface {
 func RegisterRoutes(router *gin.Engine, p ProxyHandler, m MusicHandler, l LibraryHandler, u UserHandler) {
 	router.Use(mdw.CORSMiddleware())
 
-	api := router.Group("/api")
+	api := router.Group("/api", mdw.APIKeyMiddleware(config.APIKey))
 	{
 		api.GET("/proxy", p.ProxyCORSHandler)
 

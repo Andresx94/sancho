@@ -16,6 +16,7 @@ var (
 	HttpPort     string
 	FrontendPath string
 	LibraryPath  string
+	APIKey       string // empty: no authentication
 )
 
 // Default download source, from SANCHO_SOURCE
@@ -35,6 +36,8 @@ func init() {
 	} else if s != "" {
 		log.Printf("Invalid SANCHO_SOURCE %q, using qobuz", s)
 	}
+
+	APIKey = os.Getenv("SANCHO_API_KEY")
 
 	if isDev() {
 		DBPath = os.Getenv("DB_PATH")
