@@ -71,6 +71,7 @@ type Streamrip struct {
 	indexer     *Indexer
 	fileManager *FileManager
 	queries     *db.Queries
+	ripMu       sync.Mutex // one download at a time
 }
 
 func NewStreamrip(indexer *Indexer, fileManager *FileManager, queries *db.Queries) *Streamrip {
@@ -131,22 +132,16 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc, 
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	log.Printf("Executing command: %v", cmd.Args)
-	if err := cmd.Start(); err != nil {
-		s.tracker.SetError(downloadID, fmt.Sprintf("start error: %v", err))
-		//To make sure context doesn't timeout
-		ctx = context.Background()
-		go s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", err.Error())
-		return nil, err
-	}
-
-	time.AfterFunc(15*time.Minute, func() {
-		s.tracker.Delete(downloadID)
-	})
-
 	ctx = context.Background()
 	go func() {
-		if err := cmd.Wait(); err != nil {
+		// Keep the status for a while after finishing (it may wait in line first)
+		defer s.forgetLater(downloadID)
+
+		s.ripMu.Lock()
+		log.Printf("Executing command: %v", cmd.Args)
+		err := cmd.Run()
+		s.ripMu.Unlock()
+		if err != nil {
 			errMsg := fmt.Sprintf("rip error: %v\n%s", err, ripOutput(&stdout, &stderr))
 			s.tracker.SetError(downloadID, errMsg)
 			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
@@ -192,6 +187,12 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc, 
 	}()
 
 	return &model.DownloadResult{ID: downloadID, Action: model.ActionDownloading}, nil
+}
+
+func (s *Streamrip) forgetLater(downloadID string) {
+	time.AfterFunc(15*time.Minute, func() {
+		s.tracker.Delete(downloadID)
+	})
 }
 
 func (s *Streamrip) GetDownloadStatus(id string) (model.DownloadStatus, string) {
