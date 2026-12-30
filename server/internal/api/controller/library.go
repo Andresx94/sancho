@@ -116,6 +116,54 @@ func (h *LibraryHandler) filterTracks(c *gin.Context, user, artist, album, below
 	c.JSON(http.StatusOK, tracks)
 }
 
+type LibraryCheckRequest struct {
+	User  string   `json:"user" binding:"required"`
+	ISRCs []string `json:"isrcs" binding:"required,max=500"`
+}
+
+type LibraryCheckResult struct {
+	ISRC    string `json:"isrc"`
+	Status  string `json:"status"` // owned, in_library or missing
+	TrackID *int64 `json:"track_id"`
+}
+
+// CheckLibrary tells which ISRCs the user already has
+func (h *LibraryHandler) CheckLibrary(c *gin.Context) {
+	var req LibraryCheckRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request", "details": err.Error()})
+		return
+	}
+
+	ctx := c.Request.Context()
+	results := []LibraryCheckResult{}
+	for _, isrc := range req.ISRCs {
+		result := LibraryCheckResult{ISRC: isrc, Status: "missing"}
+		param := sql.NullString{String: isrc, Valid: isrc != ""}
+
+		track, err := h.queries.SearchTracksByISRC(ctx, param)
+		if err == nil {
+			result.Status = "in_library"
+			result.TrackID = &track.ID
+			var linked int64
+			linked, err = h.queries.IsTrackLinkedToUserByUsernameAndISRC(ctx, db.IsTrackLinkedToUserByUsernameAndISRCParams{
+				Username: req.User,
+				Isrc:     param,
+			})
+			if linked == 1 {
+				result.Status = "owned"
+			}
+		}
+		if err != nil && err != sql.ErrNoRows {
+			log.Printf("Error checking ISRC %s: %v", isrc, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while checking the library"})
+			return
+		}
+		results = append(results, result)
+	}
+	c.JSON(http.StatusOK, results)
+}
+
 func (h *LibraryHandler) GetUserTracks(c *gin.Context) {
 	username := c.Param("username")
 

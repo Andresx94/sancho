@@ -17,6 +17,7 @@ type MusicHandler interface {
 type LibraryHandler interface {
 	IndexFolder(c *gin.Context)
 	GetTracks(c *gin.Context)
+	CheckLibrary(c *gin.Context)
 	FindTrackInLibrary(c *gin.Context)
 	DeleteTrackFromLibrary(c *gin.Context)
 	GetUserTracks(c *gin.Context)
@@ -47,6 +48,7 @@ func RegisterRoutes(router *gin.Engine, p ProxyHandler, m MusicHandler, l Librar
 		api.POST("/index", l.IndexFolder)
 		api.GET("/tracks", l.GetTracks)
 		api.GET("/tracks/search", l.FindTrackInLibrary)
+		api.POST("/library/check", l.CheckLibrary)
 		api.DELETE("/users/:username/tracks/:trackId", l.DeleteTrackFromLibrary)
 
 		api.POST("/library/thumbnails", l.GenerateAlbumThumbnails)
