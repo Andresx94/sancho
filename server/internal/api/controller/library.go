@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/alejandro-bustamante/sancho/server/internal/model"
 	db "github.com/alejandro-bustamante/sancho/server/internal/repository"
 	"github.com/gin-gonic/gin"
 )
@@ -162,6 +163,43 @@ func (h *LibraryHandler) CheckLibrary(c *gin.Context) {
 		results = append(results, result)
 	}
 	c.JSON(http.StatusOK, results)
+}
+
+type DownloadHistoryEntry struct {
+	model.DownloadHistory
+	Username string `json:"username,omitempty"`
+	Title    string `json:"title,omitempty"`
+}
+
+// GetDownloadHistory lists past downloads, newest first
+func (h *LibraryHandler) GetDownloadHistory(c *gin.Context) {
+	limit, err := strconv.ParseInt(c.DefaultQuery("limit", "50"), 10, 64)
+	if err != nil || limit < 1 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "limit must be a positive number"})
+		return
+	}
+	user, status := c.Query("user"), c.Query("status")
+
+	rows, err := h.queries.ListDownloadHistory(c.Request.Context(), db.ListDownloadHistoryParams{
+		Username: sql.NullString{String: user, Valid: user != ""},
+		Status:   sql.NullString{String: status, Valid: status != ""},
+		MaxRows:  min(limit, 500),
+	})
+	if err != nil {
+		log.Printf("Error listing download history: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Error while getting the download history"})
+		return
+	}
+
+	entries := []DownloadHistoryEntry{}
+	for _, row := range rows {
+		entries = append(entries, DownloadHistoryEntry{
+			DownloadHistory: model.DownloadHistoryFromDB(row.DownloadHistory),
+			Username:        row.Username,
+			Title:           row.Title,
+		})
+	}
+	c.JSON(http.StatusOK, entries)
 }
 
 func (h *LibraryHandler) GetUserTracks(c *gin.Context) {

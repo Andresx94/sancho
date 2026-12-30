@@ -108,6 +108,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.isTrackLinkedToUserByUsernameAndISRCStmt, err = db.PrepareContext(ctx, isTrackLinkedToUserByUsernameAndISRC); err != nil {
 		return nil, fmt.Errorf("error preparing query IsTrackLinkedToUserByUsernameAndISRC: %w", err)
 	}
+	if q.listDownloadHistoryStmt, err = db.PrepareContext(ctx, listDownloadHistory); err != nil {
+		return nil, fmt.Errorf("error preparing query ListDownloadHistory: %w", err)
+	}
 	if q.listTracksByDateStmt, err = db.PrepareContext(ctx, listTracksByDate); err != nil {
 		return nil, fmt.Errorf("error preparing query ListTracksByDate: %w", err)
 	}
@@ -280,6 +283,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing isTrackLinkedToUserByUsernameAndISRCStmt: %w", cerr)
 		}
 	}
+	if q.listDownloadHistoryStmt != nil {
+		if cerr := q.listDownloadHistoryStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listDownloadHistoryStmt: %w", cerr)
+		}
+	}
 	if q.listTracksByDateStmt != nil {
 		if cerr := q.listTracksByDateStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listTracksByDateStmt: %w", cerr)
@@ -392,6 +400,7 @@ type Queries struct {
 	insertTrackStmt                          *sql.Stmt
 	insertUserStmt                           *sql.Stmt
 	isTrackLinkedToUserByUsernameAndISRCStmt *sql.Stmt
+	listDownloadHistoryStmt                  *sql.Stmt
 	listTracksByDateStmt                     *sql.Stmt
 	listTracksByUsernameStmt                 *sql.Stmt
 	searchTracksByISRCStmt                   *sql.Stmt
@@ -435,6 +444,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		insertTrackStmt:                          q.insertTrackStmt,
 		insertUserStmt:                           q.insertUserStmt,
 		isTrackLinkedToUserByUsernameAndISRCStmt: q.isTrackLinkedToUserByUsernameAndISRCStmt,
+		listDownloadHistoryStmt:                  q.listDownloadHistoryStmt,
 		listTracksByDateStmt:                     q.listTracksByDateStmt,
 		listTracksByUsernameStmt:                 q.listTracksByUsernameStmt,
 		searchTracksByISRCStmt:                   q.searchTracksByISRCStmt,

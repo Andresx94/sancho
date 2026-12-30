@@ -41,3 +41,20 @@ docker run -d -p 5400:5400 \
   --restart=unless-stopped \
   alebdc/sancho:latest
 ```
+
+---
+
+## API
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/search?q=&source=` | Search; `source` is `qobuz` or `deezer` (optional) |
+| `POST /api/downloads` | Download a track; optional `source` field in the body |
+| `GET /api/users/:username/tracks` | User tracks, with `quality` and `codec` |
+| `GET /api/tracks?user=&artist=&album=&quality_below=` | Filter tracks (all optional) |
+| `POST /api/library/check` | `{"user":"andres","isrcs":["..."]}`: `owned`, `in_library` or `missing` (max 500) |
+| `GET /api/downloads?user=&status=&limit=` | Download history, newest first (limit 50, max 500) |
+
+Quality levels: 4 FLAC >96kHz, 3 FLAC >48kHz, 2 other FLAC, 1 lossy >=320kbps, 0 lower lossy.
+
+Environment variables: `SANCHO_SOURCE` (`qobuz` by default, or `deezer`), `DEEZER_ARL`.
