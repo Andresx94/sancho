@@ -4,6 +4,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 func isDev() bool {
@@ -17,17 +18,30 @@ var (
 	FrontendPath string
 	LibraryPath  string
 	APIKey       string // empty: no authentication
+	// streamrip config file, written by entrypoint.sh
+	RipConfigPath string
 )
 
-// Default download source, from SANCHO_SOURCE
-var source = "qobuz"
+// Default download source, from SANCHO_SOURCE. It can be changed at runtime
+var (
+	sourceMu sync.RWMutex
+	source   = "qobuz"
+)
 
 func ValidSource(s string) bool {
 	return s == "qobuz" || s == "deezer"
 }
 
 func DefaultSource() string {
+	sourceMu.RLock()
+	defer sourceMu.RUnlock()
 	return source
+}
+
+func SetDefaultSource(s string) {
+	sourceMu.Lock()
+	defer sourceMu.Unlock()
+	source = s
 }
 
 func init() {
@@ -45,11 +59,14 @@ func init() {
 		HttpPort = os.Getenv("HTTP_PORT")
 		FrontendPath = os.Getenv("FRONTEND_PATH")
 		LibraryPath = filepath.Join(SanchoPath, "library")
+		home, _ := os.UserHomeDir()
+		RipConfigPath = filepath.Join(home, ".config", "streamrip", "config.toml")
 	} else {
 		DBPath = "/data/database.sancho"
 		SanchoPath = "/sancho"
 		HttpPort = "5400"
 		FrontendPath = "/app/build"
 		LibraryPath = "/sancho/library"
+		RipConfigPath = "/root/.config/streamrip/config.toml"
 	}
 }

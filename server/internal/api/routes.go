@@ -14,6 +14,9 @@ type MusicHandler interface {
 	SearchTracksByTitle(c *gin.Context)
 	GetDownloadStatus(c *gin.Context)
 	GetTrackSample(c *gin.Context)
+	GetSource(c *gin.Context)
+	SetSource(c *gin.Context)
+	SetCredentials(c *gin.Context)
 }
 type LibraryHandler interface {
 	IndexFolder(c *gin.Context)
@@ -47,6 +50,9 @@ func RegisterRoutes(router *gin.Engine, p ProxyHandler, m MusicHandler, l Librar
 		api.GET("/downloads", l.GetDownloadHistory)
 		api.GET("/downloads/:id/status", m.GetDownloadStatus)
 		api.GET("/search/:isrc/sample", m.GetTrackSample)
+		api.GET("/source", m.GetSource)
+		api.PUT("/source", m.SetSource)
+		api.PUT("/credentials", m.SetCredentials)
 
 		api.POST("/index", l.IndexFolder)
 		api.GET("/tracks", l.GetTracks)
