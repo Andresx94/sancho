@@ -1,6 +1,7 @@
 package config
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 )
@@ -17,7 +18,24 @@ var (
 	LibraryPath  string
 )
 
+// Default download source, from SANCHO_SOURCE
+var source = "qobuz"
+
+func ValidSource(s string) bool {
+	return s == "qobuz" || s == "deezer"
+}
+
+func DefaultSource() string {
+	return source
+}
+
 func init() {
+	if s := os.Getenv("SANCHO_SOURCE"); ValidSource(s) {
+		source = s
+	} else if s != "" {
+		log.Printf("Invalid SANCHO_SOURCE %q, using qobuz", s)
+	}
+
 	if isDev() {
 		DBPath = os.Getenv("DB_PATH")
 		SanchoPath = os.Getenv("SANCHO_PATH")

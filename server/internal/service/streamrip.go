@@ -86,7 +86,7 @@ type streamripJSONOutput struct {
 	DownloadPath string `json:"downloadPath"`
 }
 
-func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc string, quality int64) (*model.DownloadResult, error) {
+func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc, source string, quality int64) (*model.DownloadResult, error) {
 	exists, err := s.indexer.IsTrackInLibrary(context.Background(), isrc)
 	if err != nil {
 		return nil, err
@@ -119,14 +119,13 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 			return nil, fmt.Errorf("error searching for the song by ISRC in the DB: %w", err)
 		}
 
-		go s.saveDownloadHistory(ctx, downloadID, user, track.ID, quality, string(model.StatusSuccess), "")
+		go s.saveDownloadHistory(ctx, downloadID, user, source, track.ID, quality, string(model.StatusSuccess), "")
 		return &model.DownloadResult{ID: downloadID, Action: model.ActionLinked}, nil
 	}
 
 	s.tracker.SetStatus(downloadID, model.StatusDownloading)
 
-	// cmd := exec.Command("srip", "--no-db", "id", "qobuz", "track", songID)
-	cmd := exec.Command("rip", "--no-db", "id", "qobuz", "track", songID)
+	cmd := exec.Command("rip", "--no-db", "id", source, "track", songID)
 
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -137,7 +136,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		s.tracker.SetError(downloadID, fmt.Sprintf("start error: %v", err))
 		//To make sure context doesn't timeout
 		ctx = context.Background()
-		go s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", err.Error())
+		go s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", err.Error())
 		return nil, err
 	}
 
@@ -150,7 +149,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		if err := cmd.Wait(); err != nil {
 			errMsg := fmt.Sprintf("rip error: %v\n%s", err, ripOutput(&stdout, &stderr))
 			s.tracker.SetError(downloadID, errMsg)
-			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
+			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
 			return
 		}
 
@@ -158,7 +157,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		if err != nil {
 			errMsg := fmt.Sprintf("parse error: %v", err)
 			s.tracker.SetError(downloadID, errMsg)
-			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
+			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
 			return
 		}
 
@@ -168,7 +167,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		if err != nil {
 			errMsg := fmt.Sprintf("file not found: %v", err)
 			s.tracker.SetError(downloadID, errMsg)
-			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
+			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
 			return
 		}
 
@@ -176,7 +175,7 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		if err != nil {
 			errMsg := fmt.Sprintf("indexing error: %v", err)
 			s.tracker.SetError(downloadID, errMsg)
-			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
+			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
 			return
 		}
 
@@ -184,12 +183,12 @@ func (s *Streamrip) EnsureTrackForUser(ctx context.Context, songID, user, isrc s
 		if err != nil {
 			errMsg := fmt.Sprintf("symlink error: %v", err)
 			s.tracker.SetError(downloadID, errMsg)
-			s.saveDownloadHistory(ctx, downloadID, user, 0, 0, "failed", errMsg)
+			s.saveDownloadHistory(ctx, downloadID, user, source, 0, 0, "failed", errMsg)
 			return
 		}
 
 		s.tracker.SetStatus(downloadID, model.StatusSuccess)
-		s.saveDownloadHistory(ctx, downloadID, user, trackID, quality, "success", "")
+		s.saveDownloadHistory(ctx, downloadID, user, source, trackID, quality, "success", "")
 	}()
 
 	return &model.DownloadResult{ID: downloadID, Action: model.ActionDownloading}, nil
@@ -266,7 +265,7 @@ func (s *Streamrip) SearchSong(source, mediaType, query string) ([]model.Streamr
 
 func (s *Streamrip) saveDownloadHistory(
 	ctx context.Context,
-	downloadID, user string,
+	downloadID, user, source string,
 	trackID int64,
 	quality int64,
 	status string,
@@ -283,7 +282,7 @@ func (s *Streamrip) saveDownloadHistory(
 		ID:      downloadID,
 		UserID:  sql.NullInt64{Int64: userData.ID, Valid: userData.ID > 0},
 		Status:  sql.NullString{String: status, Valid: status != ""},
-		Service: sql.NullString{String: "qobuz", Valid: true},
+		Service: sql.NullString{String: source, Valid: true},
 	}
 
 	if errorMsg != "" {

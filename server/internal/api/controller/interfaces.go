@@ -8,7 +8,7 @@ import (
 )
 
 type Streamrip interface {
-	EnsureTrackForUser(ctx context.Context, songID, user, isrc string, quality int64) (*model.DownloadResult, error)
+	EnsureTrackForUser(ctx context.Context, songID, user, isrc, source string, quality int64) (*model.DownloadResult, error)
 	SearchSong(source, mediaType, query string) ([]model.StreamripSearchResult, error)
 	GetDownloadStatus(downloadID string) (model.DownloadStatus, string)
 	GetDeezerTrackSample(isrc string) (sampleUrl string, err error)
